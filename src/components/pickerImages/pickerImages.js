@@ -10,7 +10,7 @@
         containerId: null,
         width: 360,
         height: 420,
-        previewSize: 128,
+        previewSize: 138,
         brushSize: 128,
         useRealSize: false,
         colorize: false,
@@ -56,6 +56,7 @@
         var config = extend(extend({}, DEFAULTS), options || {});
         var container = getContainer(config.containerId);
         var sizeControl = document.createElement("div");
+        var sizeLabel = document.createElement("span");
         var sizeSlider = document.createElement("input");
         var sizeValue = document.createElement("span");
         var realSizeControl = document.createElement("div");
@@ -116,16 +117,19 @@
 
         element.id = componentId;
         element.className = "images-picker";
-        element.style.width = config.width + "px";
+        element.style.width = "100%";
         element.style.height = config.height + "px";
 
         sizeControl.className = "images-picker-size-control";
+        sizeLabel.className = "images-picker-size-label";
+        sizeLabel.textContent = "Size";
         sizeSlider.className = "images-picker-size-slider";
         sizeSlider.type = "range";
         sizeSlider.min = String(config.minBrushSize);
         sizeSlider.max = String(config.maxBrushSize);
         sizeSlider.step = "1";
         sizeValue.className = "images-picker-size-value";
+        sizeControl.appendChild(sizeLabel);
         sizeControl.appendChild(sizeSlider);
         sizeControl.appendChild(sizeValue);
 
@@ -270,15 +274,15 @@
         rotateSpeedControl.appendChild(rotateSpeedValue);
 
         preview.className = "images-picker-preview";
-        preview.style.width = config.width + "px";
+        preview.style.width = "100%";
         previewPlaceholder.className = "images-picker-preview-placeholder";
         previewPlaceholder.textContent = "No image selected";
         previewPlaceholder.style.fontSize = Math.max(14, Math.min(20, Math.round(config.previewSize / 8))) + "px";
         previewCanvas.className = "images-picker-preview-canvas";
-        previewCanvas.width = config.previewSize;
+        previewCanvas.width = Math.max(config.previewSize, config.width);
         previewCanvas.height = config.previewSize;
         previewCanvas.setAttribute("aria-hidden", "true");
-        previewCanvas.style.display = "none";
+        previewCanvas.style.display = "block";
         previewResolution.className = "images-picker-preview-resolution";
         previewResolution.textContent = "-";
         preview.appendChild(previewPlaceholder);
@@ -406,6 +410,9 @@
             setAutoRotateSpeed: function(value, skipCallback) {
                 setAutoRotateSpeed(component, config, value, skipCallback);
             },
+            refreshLayout: function() {
+                refreshLayout(component, config);
+            },
             setSelectedImage: function(selection) {
                 setSelectedImage(component, selection);
             },
@@ -532,6 +539,8 @@
         container.appendChild(preview);
         container.appendChild(element);
 
+        refreshLayout(component, config);
+
         bindLibraryFileDrop(component, config, element, bodyPlaceholder.id);
 
         if (global.Tabs) {
@@ -549,6 +558,41 @@
         }
 
         return component;
+    }
+
+    function refreshLayout(component, config) {
+        var parent = component && component.element ? component.element.parentNode : null;
+        var width = parent && parent.clientWidth ? parent.clientWidth : 0;
+
+        if (!width) {
+            return;
+        }
+
+        component.element.style.width = width + "px";
+        component.previewElement.style.width = width + "px";
+        syncPreviewCanvasSize(component, config, width);
+    }
+
+    function syncPreviewCanvasSize(component, config, targetWidth) {
+        var canvas = component.previewCanvas;
+        var nextWidth = Math.max(config.previewSize, Math.round(targetWidth || 0));
+        var nextHeight = Math.max(1, Math.round(config.previewSize));
+        var selected = component.selectedImage;
+
+        if (!canvas || !nextWidth) {
+            return;
+        }
+
+        if (canvas.width === nextWidth && canvas.height === nextHeight) {
+            return;
+        }
+
+        canvas.width = nextWidth;
+        canvas.height = nextHeight;
+
+        if (selected) {
+            setSelectedImage(component, selected);
+        }
     }
 
     function loadLibrariesTabs(component, config, containerId) {
@@ -1177,12 +1221,13 @@
         var y;
         var angleDeg;
         var angleRad;
+        var rotationDiameter;
 
         component.selectedImage = selection || null;
         ctx = canvas.getContext("2d");
 
         if (!selection || !ctx) {
-            canvas.style.display = "none";
+            canvas.style.display = "block";
             placeholder.style.display = "block";
             placeholder.textContent = "No image selected";
             if (resolution) {
@@ -1196,7 +1241,7 @@
         rect = selection.rect || {};
 
         if (!spriteImage || !rect.w || !rect.h) {
-            canvas.style.display = "none";
+            canvas.style.display = "block";
             placeholder.style.display = "block";
             placeholder.textContent = "No image selected";
             if (resolution) {
@@ -1207,13 +1252,14 @@
         }
 
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        scale = Math.min(1, canvas.width / rect.w, canvas.height / rect.h);
+        angleDeg = normalizeImageAngle(component.imageAngle, DEFAULTS);
+        angleRad = angleDeg * Math.PI / 180;
+        rotationDiameter = Math.sqrt((rect.w * rect.w) + (rect.h * rect.h));
+        scale = Math.min(1, canvas.width / rotationDiameter, canvas.height / rotationDiameter);
         targetW = Math.max(1, Math.round(rect.w * scale));
         targetH = Math.max(1, Math.round(rect.h * scale));
         x = Math.floor((canvas.width - targetW) / 2);
         y = Math.floor((canvas.height - targetH) / 2);
-        angleDeg = normalizeImageAngle(component.imageAngle, DEFAULTS);
-        angleRad = angleDeg * Math.PI / 180;
 
         if (angleDeg !== 0) {
             ctx.save();

@@ -2222,7 +2222,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var pickerWidth = 360;
         var pickerHeight = 420;
         var pickerSizeControlHeight = 44;
-        var pickerPreviewHeight = 144;
+        var pickerPreviewHeight = 154;
         var pickerContentHeight = pickerHeight + pickerPreviewHeight + pickerSizeControlHeight;
         var selectedImageBrush = getCurrentImageBrush();
         var selectedImageBrushScaleSpeed = getCurrentImageBrushScaleSpeed();
@@ -2230,6 +2230,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
         if (existingWindow) {
             WindowsManager.bringToFront(existingWindow);
+            if (appImagesPicker && appImagesPicker.refreshLayout) {
+                appImagesPicker.refreshLayout();
+            }
             if (appImagesPicker && appImagesPicker.setBrushSize) {
                 appImagesPicker.setBrushSize(selectedImageBrush.size, true);
             }
@@ -2281,13 +2284,18 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             y: 140,
             width: pickerWidth + 16,
             height: pickerContentHeight + 36,
-            minWidth: 240,
+            minWidth: 376,
             minHeight: 240,
             resizable: true,
             scrollBarX: false,
             scrollBarY: false,
             contentCentered: false,
             contentId: "images-picker-window-content",
+            onResize: function() {
+                if (appImagesPicker && appImagesPicker.refreshLayout) {
+                    appImagesPicker.refreshLayout();
+                }
+            },
             beforeClose: function() {
                 if (appImagesPicker && appImagesPicker.destroy) {
                     appImagesPicker.destroy();

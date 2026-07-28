@@ -39,6 +39,14 @@
     min-width: 0;
 }
 
+.images-picker-size-label {
+    color: #222;
+    flex: 0 0 auto;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+}
+
 .images-picker-size-value {
     color: #222;
     flex: 0 0 48px;
@@ -85,7 +93,7 @@
 
 .images-picker-none-label {
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -105,7 +113,7 @@
 
 .images-picker-colorize-label {
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -116,7 +124,7 @@
 
 .images-picker-tint-label {
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -135,7 +143,7 @@
 
 .images-picker-crazy-label {
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -161,7 +169,7 @@
 .images-picker-real-size-label {
     display: block;
     font-family: Arial, sans-serif;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
 }
 
@@ -349,6 +357,33 @@
     min-width: 0;
 }
 
+.images-picker-size-slider,
+.images-picker-scale-speed-slider,
+.images-picker-angle-slider,
+.images-picker-rotate-speed-slider {
+    accent-color: #1fb7c2;
+}
+
+.images-picker-size-slider::-moz-range-track,
+.images-picker-scale-speed-slider::-moz-range-track,
+.images-picker-angle-slider::-moz-range-track,
+.images-picker-rotate-speed-slider::-moz-range-track {
+    background: #3e4146;
+    border: none;
+    border-radius: 999px;
+    height: 4px;
+}
+
+.images-picker-size-slider::-moz-range-progress,
+.images-picker-scale-speed-slider::-moz-range-progress,
+.images-picker-angle-slider::-moz-range-progress,
+.images-picker-rotate-speed-slider::-moz-range-progress {
+    background: #1fb7c2;
+    border: none;
+    border-radius: 999px;
+    height: 4px;
+}
+
 .images-picker-rotate-speed-value {
     font-family: Arial, sans-serif;
     font-size: 12px;
@@ -367,8 +402,9 @@
     border-bottom: 1px solid #d7d7d7;
     box-sizing: border-box;
     display: flex;
-    height: 144px;
+    height: 154px;
     justify-content: center;
+    overflow: hidden;
     position: relative;
     width: 100%;
 }
@@ -392,16 +428,21 @@
     background: transparent;
     border: 0;
     display: block;
-    height: auto;
-    max-height: 128px;
-    max-width: 128px;
-    width: auto;
+    flex: 0 0 auto;
+    height: 138px;
+    max-width: 100%;
+    width: 100%;
 }
 
 .images-picker-preview-placeholder {
     color: #777;
     font-family: Arial, sans-serif;
     font-weight: 700;
+    left: 50%;
+    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
 }
 
 .images-picker-body-placeholder {
