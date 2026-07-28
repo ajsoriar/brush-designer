@@ -19,12 +19,17 @@
         frontColor: "#000000",
         scaleSpeed: 2,
         imageAngle: 0,
+        autoRotate: false,
+        autoRotateIntervalMs: 80,
+        autoRotateSpeed: 1,
         minBrushSize: 16,
         maxBrushSize: 512,
         minScaleSpeed: 1,
         maxScaleSpeed: 5,
         minImageAngle: 0,
         maxImageAngle: 360,
+        minAutoRotateSpeed: 1,
+        maxAutoRotateSpeed: 10,
         onImageSelected: null,
         onBrushSizeChange: null,
         onUseRealSizeChange: null,
@@ -32,7 +37,9 @@
         onTintKeepShadingChange: null,
         onCrazyChange: null,
         onScaleSpeedChange: null,
-        onImageAngleChange: null
+        onImageAngleChange: null,
+        onAutoRotateChange: null,
+        onAutoRotateSpeedChange: null
     };
 
     var THUMB_IMAGE_SIZE = 90;
@@ -70,7 +77,14 @@
         var angleLabel = document.createElement("span");
         var angleSlider = document.createElement("input");
         var angleValue = document.createElement("span");
+        var angleAutoControl = document.createElement("label");
+        var angleAutoCheckbox = document.createElement("input");
+        var angleAutoText = document.createElement("span");
         var angleResetButton = document.createElement("button");
+        var rotateSpeedControl = document.createElement("div");
+        var rotateSpeedLabel = document.createElement("span");
+        var rotateSpeedSlider = document.createElement("input");
+        var rotateSpeedValue = document.createElement("span");
         var preview = document.createElement("div");
         var previewPlaceholder = document.createElement("span");
         var previewCanvas = document.createElement("canvas");
@@ -178,13 +192,34 @@
         angleSlider.max = String(config.maxImageAngle);
         angleSlider.step = "1";
         angleValue.className = "images-picker-angle-value";
+        angleAutoControl.className = "images-picker-angle-auto-control";
+        angleAutoCheckbox.className = "images-picker-angle-auto-checkbox";
+        angleAutoCheckbox.type = "checkbox";
+        angleAutoText.className = "images-picker-angle-auto-label";
+        angleAutoText.textContent = "auto";
+        angleAutoControl.appendChild(angleAutoCheckbox);
+        angleAutoControl.appendChild(angleAutoText);
         angleResetButton.className = "images-picker-angle-reset";
         angleResetButton.type = "button";
         angleResetButton.textContent = "reset";
         angleControl.appendChild(angleLabel);
         angleControl.appendChild(angleSlider);
         angleControl.appendChild(angleValue);
+        angleControl.appendChild(angleAutoControl);
         angleControl.appendChild(angleResetButton);
+
+        rotateSpeedControl.className = "images-picker-rotate-speed-control";
+        rotateSpeedLabel.className = "images-picker-rotate-speed-label";
+        rotateSpeedLabel.textContent = "Rotation speed";
+        rotateSpeedSlider.className = "images-picker-rotate-speed-slider";
+        rotateSpeedSlider.type = "range";
+        rotateSpeedSlider.min = String(config.minAutoRotateSpeed);
+        rotateSpeedSlider.max = String(config.maxAutoRotateSpeed);
+        rotateSpeedSlider.step = "1";
+        rotateSpeedValue.className = "images-picker-rotate-speed-value";
+        rotateSpeedControl.appendChild(rotateSpeedLabel);
+        rotateSpeedControl.appendChild(rotateSpeedSlider);
+        rotateSpeedControl.appendChild(rotateSpeedValue);
 
         preview.className = "images-picker-preview";
         preview.style.width = config.width + "px";
@@ -240,7 +275,14 @@
             angleLabel: angleLabel,
             angleSlider: angleSlider,
             angleValue: angleValue,
+            angleAutoControl: angleAutoControl,
+            angleAutoCheckbox: angleAutoCheckbox,
+            angleAutoText: angleAutoText,
             angleResetButton: angleResetButton,
+            rotateSpeedControl: rotateSpeedControl,
+            rotateSpeedLabel: rotateSpeedLabel,
+            rotateSpeedSlider: rotateSpeedSlider,
+            rotateSpeedValue: rotateSpeedValue,
             previewCanvas: previewCanvas,
             previewPlaceholder: previewPlaceholder,
             previewResolution: previewResolution,
@@ -252,6 +294,9 @@
             frontColor: normalizeFrontColor(config.frontColor),
             scaleSpeed: normalizeScaleSpeed(config.scaleSpeed, config),
             imageAngle: normalizeImageAngle(config.imageAngle, config),
+            autoRotate: !!config.autoRotate,
+            autoRotateSpeed: normalizeAutoRotateSpeed(config.autoRotateSpeed, config),
+            autoRotateTimerId: null,
             selectedImage: null,
             onImageSelected: config.onImageSelected,
             getBrushSize: function() {
@@ -287,10 +332,17 @@
             setImageAngle: function(value, skipCallback) {
                 setImageAngle(component, config, value, skipCallback);
             },
+            setAutoRotate: function(value, skipCallback) {
+                setAutoRotate(component, config, value, skipCallback);
+            },
+            setAutoRotateSpeed: function(value, skipCallback) {
+                setAutoRotateSpeed(component, config, value, skipCallback);
+            },
             setSelectedImage: function(selection) {
                 setSelectedImage(component, selection);
             },
             destroy: function() {
+                stopAutoRotate(component);
                 if (bodyTabs && bodyTabs.destroy) {
                     bodyTabs.destroy();
                 }
@@ -309,6 +361,9 @@
                 if (angleControl.parentNode) {
                     angleControl.parentNode.removeChild(angleControl);
                 }
+                if (rotateSpeedControl.parentNode) {
+                    rotateSpeedControl.parentNode.removeChild(rotateSpeedControl);
+                }
                 if (preview.parentNode) {
                     preview.parentNode.removeChild(preview);
                 }
@@ -326,6 +381,8 @@
         setFrontColor(component, component.frontColor);
         setScaleSpeed(component, config, component.scaleSpeed, true);
         setImageAngle(component, config, component.imageAngle, true);
+        setAutoRotate(component, config, component.autoRotate, true);
+        setAutoRotateSpeed(component, config, component.autoRotateSpeed, true);
         updateRealSizeLabel(component);
 
         sizeSlider.addEventListener("input", function() {
@@ -369,11 +426,20 @@
             setImageAngle(component, config, 0);
         });
 
+        angleAutoCheckbox.addEventListener("change", function() {
+            setAutoRotate(component, config, !!angleAutoCheckbox.checked);
+        });
+
+        rotateSpeedSlider.addEventListener("input", function() {
+            setAutoRotateSpeed(component, config, rotateSpeedSlider.value);
+        });
+
         container.appendChild(sizeControl);
         container.appendChild(realSizeControl);
         container.appendChild(sizeHint);
         container.appendChild(scaleSpeedControl);
         container.appendChild(angleControl);
+        container.appendChild(rotateSpeedControl);
         container.appendChild(preview);
         container.appendChild(element);
 
@@ -966,6 +1032,76 @@
         }
     }
 
+    function setAutoRotate(component, config, value, skipCallback) {
+        component.autoRotate = !!value;
+        component.angleAutoCheckbox.checked = component.autoRotate;
+
+        if (component.autoRotate) {
+            startAutoRotate(component, config);
+        } else {
+            stopAutoRotate(component);
+        }
+
+        if (!skipCallback && typeof config.onAutoRotateChange === "function") {
+            config.onAutoRotateChange(component.autoRotate, component);
+        }
+    }
+
+    function setAutoRotateSpeed(component, config, value, skipCallback) {
+        var normalizedSpeed = normalizeAutoRotateSpeed(value, config);
+
+        component.autoRotateSpeed = normalizedSpeed;
+        component.rotateSpeedSlider.value = String(normalizedSpeed);
+        component.rotateSpeedValue.textContent = String(normalizedSpeed);
+
+        if (component.autoRotate) {
+            startAutoRotate(component, config);
+        }
+
+        if (!skipCallback && typeof config.onAutoRotateSpeedChange === "function") {
+            config.onAutoRotateSpeedChange(normalizedSpeed, component);
+        }
+    }
+
+    function startAutoRotate(component, config) {
+        var intervalMs = parseInt(config.autoRotateIntervalMs, 10);
+        var minAngle = parseInt(config.minImageAngle, 10);
+        var maxAngle = parseInt(config.maxImageAngle, 10);
+        var speed = normalizeAutoRotateSpeed(component.autoRotateSpeed, config);
+
+        if (isNaN(intervalMs) || intervalMs < 16) {
+            intervalMs = DEFAULTS.autoRotateIntervalMs;
+        }
+
+        intervalMs = Math.max(16, Math.round(intervalMs / Math.max(1, speed)));
+
+        if (isNaN(minAngle)) {
+            minAngle = DEFAULTS.minImageAngle;
+        }
+
+        if (isNaN(maxAngle)) {
+            maxAngle = DEFAULTS.maxImageAngle;
+        }
+
+        stopAutoRotate(component);
+        component.autoRotateTimerId = global.setInterval(function() {
+            var nextAngle = component.imageAngle + 1;
+
+            if (nextAngle > maxAngle) {
+                nextAngle = minAngle;
+            }
+
+            setImageAngle(component, config, nextAngle);
+        }, intervalMs);
+    }
+
+    function stopAutoRotate(component) {
+        if (component.autoRotateTimerId) {
+            global.clearInterval(component.autoRotateTimerId);
+            component.autoRotateTimerId = null;
+        }
+    }
+
     function updateRealSizeLabel(component) {
         var selection = component.selectedImage;
         var rect = selection && selection.rect ? selection.rect : null;
@@ -1069,6 +1205,26 @@
         }
 
         return Math.max(min, Math.min(max, numericAngle));
+    }
+
+    function normalizeAutoRotateSpeed(speed, config) {
+        var numericSpeed = parseInt(speed, 10);
+        var min = parseInt(config.minAutoRotateSpeed, 10);
+        var max = parseInt(config.maxAutoRotateSpeed, 10);
+
+        if (isNaN(min)) {
+            min = DEFAULTS.minAutoRotateSpeed;
+        }
+
+        if (isNaN(max)) {
+            max = DEFAULTS.maxAutoRotateSpeed;
+        }
+
+        if (isNaN(numericSpeed)) {
+            numericSpeed = DEFAULTS.autoRotateSpeed;
+        }
+
+        return Math.max(min, Math.min(max, numericSpeed));
     }
 
     function normalizeFrontColor(color) {

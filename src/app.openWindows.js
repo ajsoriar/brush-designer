@@ -38,6 +38,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         height: 0,
         size: 128,
         angle: 0,
+        autoRotate: false,
+        autoRotateSpeed: 1,
         useRealSize: false,
         colorize: false,
         tintKeepShading: false,
@@ -2246,6 +2248,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             if (appImagesPicker && appImagesPicker.setImageAngle) {
                 appImagesPicker.setImageAngle(selectedImageBrush.angle || 0, true);
             }
+            if (appImagesPicker && appImagesPicker.setAutoRotate) {
+                appImagesPicker.setAutoRotate(!!selectedImageBrush.autoRotate, true);
+            }
+            if (appImagesPicker && appImagesPicker.setAutoRotateSpeed) {
+                appImagesPicker.setAutoRotateSpeed(selectedImageBrush.autoRotateSpeed || 1, true);
+            }
             return appImagesPicker;
         }
 
@@ -2287,6 +2295,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             frontColor: getFrontColor(),
             scaleSpeed: selectedImageBrushScaleSpeed,
             imageAngle: selectedImageBrush.angle || 0,
+            autoRotate: !!selectedImageBrush.autoRotate,
+            autoRotateSpeed: selectedImageBrush.autoRotateSpeed || 1,
             onImageSelected: function(imageBrush) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), imageBrush));
 
@@ -2326,6 +2336,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             onImageAngleChange: function(angle) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
                     angle: angle
+                }));
+            },
+            onAutoRotateChange: function(autoRotate) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    autoRotate: !!autoRotate
+                }));
+            },
+            onAutoRotateSpeedChange: function(speed) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    autoRotateSpeed: normalizeImageBrushAutoRotateSpeed(speed)
                 }));
             }
         });
@@ -2465,6 +2485,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             height: Math.max(0, height),
             size: size,
             angle: normalizeImageBrushAngle(normalized.angle),
+            autoRotate: !!normalized.autoRotate,
+            autoRotateSpeed: normalizeImageBrushAutoRotateSpeed(normalized.autoRotateSpeed),
             useRealSize: useRealSize,
             colorize: !!normalized.colorize,
             tintKeepShading: !!normalized.tintKeepShading,
@@ -2481,6 +2503,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return Math.max(0, Math.min(360, numericAngle));
+    }
+
+    function normalizeImageBrushAutoRotateSpeed(speed) {
+        var numericSpeed = parseInt(speed, 10);
+
+        if (isNaN(numericSpeed)) {
+            numericSpeed = 1;
+        }
+
+        return Math.max(1, Math.min(10, numericSpeed));
     }
 
     function syncImageBrushCrazyOptions(enabled) {
