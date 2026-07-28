@@ -59,6 +59,10 @@ window.BrushDesignerV2Assets = {
 };
 window.ResizeImageResamplingAlgorithms = resizeImageResamplingAlgorithms;
 
+if (window.AppSettingsPromise) {
+    await window.AppSettingsPromise;
+}
+
 await import("./components/brushdesigner.v1/jqbrushdesigner.js");
 await import("./components/brushdesigner.v1/brushEditorOutputs.js");
 await import("./components/bigColorPicker/bigColorPicker.js");

@@ -2,7 +2,24 @@
     background: #ffffff;
     box-sizing: border-box;
     overflow: hidden;
+    position: relative;
     width: 100%;
+}
+
+.images-picker.is-library-dragging::after {
+    align-items: center;
+    background: rgba(238, 246, 255, 0.94);
+    border: 2px dashed #6b9fd3;
+    box-sizing: border-box;
+    color: #466b91;
+    content: "Drop the library to load it";
+    display: flex;
+    font: 700 12px Arial, sans-serif;
+    inset: 4px;
+    justify-content: center;
+    pointer-events: none;
+    position: absolute;
+    z-index: 10;
 }
 
 .images-picker-size-control {
@@ -422,6 +439,36 @@
     font-family: Arial, sans-serif;
     font-size: 12px;
     padding: 8px;
+}
+
+.images-picker-library-load-error {
+    align-items: center;
+    box-sizing: border-box;
+    color: #666;
+    display: flex;
+    flex-direction: column;
+    font-family: Arial, sans-serif;
+    height: 100%;
+    justify-content: flex-start;
+    min-height: 120px;
+    padding: 8px;
+    text-align: center;
+    width: 100%;
+}
+
+.images-picker-library-load-error.is-dragging {
+    background: #eef6ff;
+    outline: 2px dashed #6b9fd3;
+    outline-offset: -4px;
+}
+
+.images-picker-library-load-error-message {
+    font-size: 12px;
+}
+
+.images-picker-library-load-error-hint {
+    font-size: 11px;
+    margin-top: 4px;
 }
 
 .images-picker-outputs-list {

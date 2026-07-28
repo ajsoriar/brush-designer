@@ -23,6 +23,27 @@
         <div id="svg-exporter-toolbar-icon-container"></div>
     </div>
 
+    <script>
+        window.AppSettingsPromise = fetch("./settings.json", {
+            cache: "no-store"
+        })
+            .then(function(response) {
+                if (!response.ok) {
+                    throw new Error("Could not load settings.json: " + response.status);
+                }
+
+                return response.json();
+            })
+            .then(function(settings) {
+                window.AppSettings = settings;
+                return settings;
+            })
+            .catch(function(error) {
+                window.AppSettings = {};
+                console.error(error);
+                return window.AppSettings;
+            });
+    </script>
     <script type="module" src="/main.js"></script>
 </body>
 

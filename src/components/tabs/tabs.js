@@ -35,9 +35,13 @@ import arrowIconUrl from "./arrow.svg";
         header.className = "tabs-header";
         body.className = "tabs-body";
 
-        config.tabs.forEach(function(tab) {
+        function addTabElements(tab) {
             var button = document.createElement("button");
             var panel = document.createElement("div");
+
+            if (!tab || !tab.id || tabButtons[tab.id]) {
+                return null;
+            }
 
             button.type = "button";
             button.className = "tabs-tab";
@@ -55,7 +59,11 @@ import arrowIconUrl from "./arrow.svg";
 
             tabButtons[tab.id] = button;
             tabPanels[tab.id] = panel;
-        });
+
+            return panel;
+        }
+
+        config.tabs.forEach(addTabElements);
 
         handleHeaderScroll = function() {
             updateScrollArrows(header, leftArrow, rightArrow);
@@ -87,6 +95,22 @@ import arrowIconUrl from "./arrow.svg";
             },
             setActiveTab: function(tabId) {
                 setActiveTab(component, config, tabButtons, tabPanels, tabId);
+            },
+            addTab: function(tab, activate) {
+                var panel = addTabElements(tab);
+
+                if (!panel) {
+                    return null;
+                }
+
+                config.tabs.push(tab);
+                updateScrollArrows(header, leftArrow, rightArrow);
+                if (activate !== false) {
+                    component.setActiveTab(tab.id);
+                    centerTabInHeader(header, tabButtons[tab.id]);
+                }
+
+                return panel;
             },
             destroy: function() {
                 header.removeEventListener("scroll", handleHeaderScroll);

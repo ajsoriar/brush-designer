@@ -2216,6 +2216,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
     function openImagesPickerWindow() {
         var existingWindow = WindowsManager.getWindowByWindowId("images-picker");
+        var imagePickerSettings = global.AppSettings &&
+            global.AppSettings.panels &&
+            global.AppSettings.panels.imagePicker || {};
         var pickerWidth = 360;
         var pickerHeight = 420;
         var pickerSizeControlHeight = 44;
@@ -2312,6 +2315,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             flipVertical: !!selectedImageBrush.flipVertical,
             flipHorizontal: !!selectedImageBrush.flipHorizontal,
             grayscale: !!selectedImageBrush.grayscale,
+            autoloadAllGalleries: imagePickerSettings.autoloadAllGalleries === true,
+            autoloadDefault: imagePickerSettings.autoloadDefault !== false,
             onImageSelected: function(imageBrush) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), imageBrush));
 

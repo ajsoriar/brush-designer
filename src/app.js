@@ -897,9 +897,17 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     function applyDefaultLayout() {
         var defaultEntry;
+        var configuredLayoutName = global.AppSettings &&
+            global.AppSettings.layout &&
+            global.AppSettings.layout.name;
 
         (layoutsIndex.layouts || []).some(function(entry) {
-            if (entry.default) {
+            if (configuredLayoutName && configuredLayoutName !== "default" && entry.name === configuredLayoutName) {
+                defaultEntry = entry;
+                return true;
+            }
+
+            if ((!configuredLayoutName || configuredLayoutName === "default") && entry.default) {
                 defaultEntry = entry;
                 return true;
             }
