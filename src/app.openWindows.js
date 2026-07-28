@@ -40,6 +40,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         angle: 0,
         autoRotate: false,
         autoRotateSpeed: 1,
+        flipVertical: false,
+        flipHorizontal: false,
+        grayscale: false,
         useRealSize: false,
         colorize: false,
         tintKeepShading: false,
@@ -2254,6 +2257,15 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             if (appImagesPicker && appImagesPicker.setAutoRotateSpeed) {
                 appImagesPicker.setAutoRotateSpeed(selectedImageBrush.autoRotateSpeed || 1, true);
             }
+            if (appImagesPicker && appImagesPicker.setFlipVertical) {
+                appImagesPicker.setFlipVertical(!!selectedImageBrush.flipVertical, true);
+            }
+            if (appImagesPicker && appImagesPicker.setFlipHorizontal) {
+                appImagesPicker.setFlipHorizontal(!!selectedImageBrush.flipHorizontal, true);
+            }
+            if (appImagesPicker && appImagesPicker.setGrayscale) {
+                appImagesPicker.setGrayscale(!!selectedImageBrush.grayscale, true);
+            }
             return appImagesPicker;
         }
 
@@ -2297,6 +2309,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             imageAngle: selectedImageBrush.angle || 0,
             autoRotate: !!selectedImageBrush.autoRotate,
             autoRotateSpeed: selectedImageBrush.autoRotateSpeed || 1,
+            flipVertical: !!selectedImageBrush.flipVertical,
+            flipHorizontal: !!selectedImageBrush.flipHorizontal,
+            grayscale: !!selectedImageBrush.grayscale,
             onImageSelected: function(imageBrush) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), imageBrush));
 
@@ -2346,6 +2361,21 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             onAutoRotateSpeedChange: function(speed) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
                     autoRotateSpeed: normalizeImageBrushAutoRotateSpeed(speed)
+                }));
+            },
+            onFlipVerticalChange: function(enabled) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    flipVertical: !!enabled
+                }));
+            },
+            onFlipHorizontalChange: function(enabled) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    flipHorizontal: !!enabled
+                }));
+            },
+            onGrayscaleChange: function(enabled) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    grayscale: !!enabled
                 }));
             }
         });
@@ -2487,6 +2517,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             angle: normalizeImageBrushAngle(normalized.angle),
             autoRotate: !!normalized.autoRotate,
             autoRotateSpeed: normalizeImageBrushAutoRotateSpeed(normalized.autoRotateSpeed),
+            flipVertical: !!normalized.flipVertical,
+            flipHorizontal: !!normalized.flipHorizontal,
+            grayscale: !!normalized.grayscale,
             useRealSize: useRealSize,
             colorize: !!normalized.colorize,
             tintKeepShading: !!normalized.tintKeepShading,

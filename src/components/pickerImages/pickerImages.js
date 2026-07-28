@@ -16,6 +16,9 @@
         colorize: false,
         tintKeepShading: false,
         crazy: false,
+        flipVertical: false,
+        flipHorizontal: false,
+        grayscale: false,
         frontColor: "#000000",
         scaleSpeed: 2,
         imageAngle: 0,
@@ -36,6 +39,9 @@
         onColorizeChange: null,
         onTintKeepShadingChange: null,
         onCrazyChange: null,
+        onFlipVerticalChange: null,
+        onFlipHorizontalChange: null,
+        onGrayscaleChange: null,
         onScaleSpeedChange: null,
         onImageAngleChange: null,
         onAutoRotateChange: null,
@@ -69,6 +75,16 @@
         var crazyLabelText = document.createElement("span");
         var colorizeSwatch = document.createElement("span");
         var sizeHint = document.createElement("div");
+        var effectsControl = document.createElement("div");
+        var flipVerticalControl = document.createElement("label");
+        var flipVerticalCheckbox = document.createElement("input");
+        var flipVerticalLabel = document.createElement("span");
+        var flipHorizontalControl = document.createElement("label");
+        var flipHorizontalCheckbox = document.createElement("input");
+        var flipHorizontalLabel = document.createElement("span");
+        var grayscaleControl = document.createElement("label");
+        var grayscaleCheckbox = document.createElement("input");
+        var grayscaleLabel = document.createElement("span");
         var scaleSpeedControl = document.createElement("div");
         var scaleSpeedLabel = document.createElement("span");
         var scaleSpeedSlider = document.createElement("input");
@@ -170,6 +186,36 @@
         sizeHint.className = "images-picker-size-hint";
         sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
 
+        effectsControl.className = "images-picker-effects-control";
+
+        flipVerticalControl.className = "images-picker-effect-control";
+        flipVerticalCheckbox.className = "images-picker-flip-vertical-checkbox";
+        flipVerticalCheckbox.type = "checkbox";
+        flipVerticalLabel.className = "images-picker-effect-label";
+        flipVerticalLabel.textContent = "Flip V";
+        flipVerticalControl.appendChild(flipVerticalCheckbox);
+        flipVerticalControl.appendChild(flipVerticalLabel);
+
+        flipHorizontalControl.className = "images-picker-effect-control";
+        flipHorizontalCheckbox.className = "images-picker-flip-horizontal-checkbox";
+        flipHorizontalCheckbox.type = "checkbox";
+        flipHorizontalLabel.className = "images-picker-effect-label";
+        flipHorizontalLabel.textContent = "Flip H";
+        flipHorizontalControl.appendChild(flipHorizontalCheckbox);
+        flipHorizontalControl.appendChild(flipHorizontalLabel);
+
+        grayscaleControl.className = "images-picker-effect-control";
+        grayscaleCheckbox.className = "images-picker-grayscale-checkbox";
+        grayscaleCheckbox.type = "checkbox";
+        grayscaleLabel.className = "images-picker-effect-label";
+        grayscaleLabel.textContent = "Grayscale";
+        grayscaleControl.appendChild(grayscaleCheckbox);
+        grayscaleControl.appendChild(grayscaleLabel);
+
+        effectsControl.appendChild(flipVerticalControl);
+        effectsControl.appendChild(flipHorizontalControl);
+        effectsControl.appendChild(grayscaleControl);
+
         scaleSpeedControl.className = "images-picker-scale-speed-control";
         scaleSpeedLabel.className = "images-picker-scale-speed-label";
         scaleSpeedLabel.textContent = "Scaling speed";
@@ -267,6 +313,13 @@
             crazyLabelText: crazyLabelText,
             colorizeSwatch: colorizeSwatch,
             sizeHint: sizeHint,
+            effectsControl: effectsControl,
+            flipVerticalControl: flipVerticalControl,
+            flipVerticalCheckbox: flipVerticalCheckbox,
+            flipHorizontalControl: flipHorizontalControl,
+            flipHorizontalCheckbox: flipHorizontalCheckbox,
+            grayscaleControl: grayscaleControl,
+            grayscaleCheckbox: grayscaleCheckbox,
             scaleSpeedControl: scaleSpeedControl,
             scaleSpeedLabel: scaleSpeedLabel,
             scaleSpeedSlider: scaleSpeedSlider,
@@ -291,12 +344,16 @@
             colorize: !!config.colorize,
             tintKeepShading: !!config.tintKeepShading,
             crazy: !!config.crazy,
+            flipVertical: !!config.flipVertical,
+            flipHorizontal: !!config.flipHorizontal,
+            grayscale: !!config.grayscale,
             frontColor: normalizeFrontColor(config.frontColor),
             scaleSpeed: normalizeScaleSpeed(config.scaleSpeed, config),
             imageAngle: normalizeImageAngle(config.imageAngle, config),
             autoRotate: !!config.autoRotate,
             autoRotateSpeed: normalizeAutoRotateSpeed(config.autoRotateSpeed, config),
             autoRotateTimerId: null,
+            paintToolChangeHandler: null,
             selectedImage: null,
             onImageSelected: config.onImageSelected,
             getBrushSize: function() {
@@ -316,6 +373,15 @@
             },
             setCrazy: function(value, skipCallback) {
                 setCrazy(component, config, value, skipCallback);
+            },
+            setFlipVertical: function(value, skipCallback) {
+                setFlipVertical(component, config, value, skipCallback);
+            },
+            setFlipHorizontal: function(value, skipCallback) {
+                setFlipHorizontal(component, config, value, skipCallback);
+            },
+            setGrayscale: function(value, skipCallback) {
+                setGrayscale(component, config, value, skipCallback);
             },
             setFrontColor: function(color) {
                 setFrontColor(component, color);
@@ -342,6 +408,7 @@
                 setSelectedImage(component, selection);
             },
             destroy: function() {
+                unbindPaintToolRotationSync(component);
                 stopAutoRotate(component);
                 if (bodyTabs && bodyTabs.destroy) {
                     bodyTabs.destroy();
@@ -354,6 +421,9 @@
                 }
                 if (sizeHint.parentNode) {
                     sizeHint.parentNode.removeChild(sizeHint);
+                }
+                if (effectsControl.parentNode) {
+                    effectsControl.parentNode.removeChild(effectsControl);
                 }
                 if (scaleSpeedControl.parentNode) {
                     scaleSpeedControl.parentNode.removeChild(scaleSpeedControl);
@@ -378,11 +448,15 @@
         setColorize(component, config, component.colorize, true);
         setTintKeepShading(component, config, component.tintKeepShading, true);
         setCrazy(component, config, component.crazy, true);
+        setFlipVertical(component, config, component.flipVertical, true);
+        setFlipHorizontal(component, config, component.flipHorizontal, true);
+        setGrayscale(component, config, component.grayscale, true);
         setFrontColor(component, component.frontColor);
         setScaleSpeed(component, config, component.scaleSpeed, true);
         setImageAngle(component, config, component.imageAngle, true);
         setAutoRotate(component, config, component.autoRotate, true);
         setAutoRotateSpeed(component, config, component.autoRotateSpeed, true);
+        bindPaintToolRotationSync(component, config);
         updateRealSizeLabel(component);
 
         sizeSlider.addEventListener("input", function() {
@@ -414,6 +488,18 @@
             setCrazy(component, config, !!crazyCheckbox.checked);
         });
 
+        flipVerticalCheckbox.addEventListener("change", function() {
+            setFlipVertical(component, config, !!flipVerticalCheckbox.checked);
+        });
+
+        flipHorizontalCheckbox.addEventListener("change", function() {
+            setFlipHorizontal(component, config, !!flipHorizontalCheckbox.checked);
+        });
+
+        grayscaleCheckbox.addEventListener("change", function() {
+            setGrayscale(component, config, !!grayscaleCheckbox.checked);
+        });
+
         scaleSpeedSlider.addEventListener("input", function() {
             setScaleSpeed(component, config, scaleSpeedSlider.value);
         });
@@ -437,6 +523,7 @@
         container.appendChild(sizeControl);
         container.appendChild(realSizeControl);
         container.appendChild(sizeHint);
+        container.appendChild(effectsControl);
         container.appendChild(scaleSpeedControl);
         container.appendChild(angleControl);
         container.appendChild(rotateSpeedControl);
@@ -756,7 +843,7 @@
             if (thumb) {
                 li.appendChild(canvas);
                 li.addEventListener("click", function() {
-                    selectThumb(component, list, li, parsed.imageElement, thumb);
+                    selectThumb(component, list, li, parsed.imageElement, thumb, meta, slug);
                     notifyImageSelected(component, config, parsed.imageElement, thumb, meta, slug);
                 });
             }
@@ -800,7 +887,7 @@
         };
     }
 
-    function selectThumb(component, list, li, spriteImage, rect) {
+    function selectThumb(component, list, li, spriteImage, rect, meta, slug) {
         var selected = list.querySelectorAll(".images-picker-output-selected");
         var i;
 
@@ -811,7 +898,9 @@
         li.classList.add("images-picker-output-selected");
         setSelectedImage(component, {
             spriteImage: spriteImage,
-            rect: rect
+            rect: rect,
+            meta: meta || null,
+            slug: slug || DEFAULT_LIBRARY_ID
         });
     }
 
@@ -871,10 +960,10 @@
             ctx.save();
             ctx.translate(canvas.width / 2, canvas.height / 2);
             ctx.rotate(angleRad);
-            ctx.drawImage(spriteImage, 0, rect.top, rect.w, rect.h, -targetW / 2, -targetH / 2, targetW, targetH);
+            drawSelectionWithEffects(component, ctx, spriteImage, rect, -targetW / 2, -targetH / 2, targetW, targetH);
             ctx.restore();
         } else {
-            ctx.drawImage(spriteImage, 0, rect.top, rect.w, rect.h, x, y, targetW, targetH);
+            drawSelectionWithEffects(component, ctx, spriteImage, rect, x, y, targetW, targetH);
         }
 
         placeholder.style.display = "none";
@@ -969,6 +1058,59 @@
         setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
     }
 
+    function setFlipVertical(component, config, value, skipCallback) {
+        component.flipVertical = !!value;
+        component.flipVerticalCheckbox.checked = component.flipVertical;
+        refreshSelectedImageOutput(component, config, skipCallback);
+
+        if (!skipCallback && typeof config.onFlipVerticalChange === "function") {
+            config.onFlipVerticalChange(component.flipVertical, component);
+        }
+    }
+
+    function setFlipHorizontal(component, config, value, skipCallback) {
+        component.flipHorizontal = !!value;
+        component.flipHorizontalCheckbox.checked = component.flipHorizontal;
+        refreshSelectedImageOutput(component, config, skipCallback);
+
+        if (!skipCallback && typeof config.onFlipHorizontalChange === "function") {
+            config.onFlipHorizontalChange(component.flipHorizontal, component);
+        }
+    }
+
+    function setGrayscale(component, config, value, skipCallback) {
+        component.grayscale = !!value;
+        component.grayscaleCheckbox.checked = component.grayscale;
+        refreshSelectedImageOutput(component, config, skipCallback);
+
+        if (!skipCallback && typeof config.onGrayscaleChange === "function") {
+            config.onGrayscaleChange(component.grayscale, component);
+        }
+    }
+
+    function refreshSelectedImageOutput(component, config, skipNotify) {
+        var selection = component.selectedImage;
+
+        if (!selection || !selection.spriteImage || !selection.rect) {
+            return;
+        }
+
+        setSelectedImage(component, selection);
+
+        if (skipNotify) {
+            return;
+        }
+
+        notifyImageSelected(
+            component,
+            config,
+            selection.spriteImage,
+            selection.rect,
+            selection.meta,
+            selection.slug || DEFAULT_LIBRARY_ID
+        );
+    }
+
     function setColorModes(component, config, colorizeValue, tintKeepShadingValue, crazyValue, skipCallback) {
         var nextColorize = !!colorizeValue;
         var nextTintKeepShading = !!tintKeepShadingValue;
@@ -1036,7 +1178,7 @@
         component.autoRotate = !!value;
         component.angleAutoCheckbox.checked = component.autoRotate;
 
-        if (component.autoRotate) {
+        if (component.autoRotate && isImagesToolActive()) {
             startAutoRotate(component, config);
         } else {
             stopAutoRotate(component);
@@ -1054,7 +1196,7 @@
         component.rotateSpeedSlider.value = String(normalizedSpeed);
         component.rotateSpeedValue.textContent = String(normalizedSpeed);
 
-        if (component.autoRotate) {
+        if (component.autoRotate && isImagesToolActive()) {
             startAutoRotate(component, config);
         }
 
@@ -1117,6 +1259,50 @@
         }
     }
 
+    function bindPaintToolRotationSync(component, config) {
+        function syncWithMode(mode) {
+            if (component.autoRotate && mode === "IMAGES") {
+                startAutoRotate(component, config);
+            } else {
+                stopAutoRotate(component);
+            }
+        }
+
+        component.paintToolChangeHandler = function(event) {
+            syncWithMode(event && event.detail ? event.detail.mode : "");
+        };
+
+        if (typeof global.addEventListener === "function") {
+            global.addEventListener("paint-tools-change", component.paintToolChangeHandler);
+        }
+
+        syncWithMode(getCurrentPaintToolMode());
+    }
+
+    function unbindPaintToolRotationSync(component) {
+        if (!component || !component.paintToolChangeHandler) {
+            return;
+        }
+
+        if (typeof global.removeEventListener === "function") {
+            global.removeEventListener("paint-tools-change", component.paintToolChangeHandler);
+        }
+
+        component.paintToolChangeHandler = null;
+    }
+
+    function getCurrentPaintToolMode() {
+        if (global.PaintTools && typeof global.PaintTools.getMode === "function") {
+            return global.PaintTools.getMode();
+        }
+
+        return "";
+    }
+
+    function isImagesToolActive() {
+        return getCurrentPaintToolMode() === "IMAGES";
+    }
+
     function updateRealSizeLabel(component) {
         var selection = component.selectedImage;
         var rect = selection && selection.rect ? selection.rect : null;
@@ -1161,7 +1347,7 @@
         }
 
         context.clearRect(0, 0, w, h);
-        context.drawImage(spriteImage, 0, rect.top, w, h, 0, 0, w, h);
+        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, w, h);
 
         onImageSelected({
             dataUrl: canvas.toDataURL("image/png"),
@@ -1169,6 +1355,9 @@
             height: h,
             size: component.brushSize,
             angle: component.imageAngle,
+            flipVertical: component.flipVertical,
+            flipHorizontal: component.flipHorizontal,
+            grayscale: component.grayscale,
             useRealSize: component.useRealSize,
             colorize: component.colorize,
             tintKeepShading: component.tintKeepShading,
@@ -1176,6 +1365,38 @@
             library: slug,
             order: meta && meta.order ? meta.order : 0
         }, component);
+    }
+
+    function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height) {
+        var sourceX = 0;
+        var sourceY = Number(rect.top || 0);
+        var sourceW = Number(rect.w || 0);
+        var sourceH = Number(rect.h || 0);
+        var drawX = x;
+        var drawY = y;
+        var drawW = width;
+        var drawH = height;
+
+        context.save();
+
+        if (component.grayscale) {
+            context.filter = "grayscale(1)";
+        }
+
+        if (component.flipHorizontal) {
+            context.translate(drawX + drawW / 2, 0);
+            context.scale(-1, 1);
+            context.translate(-(drawX + drawW / 2), 0);
+        }
+
+        if (component.flipVertical) {
+            context.translate(0, drawY + drawH / 2);
+            context.scale(1, -1);
+            context.translate(0, -(drawY + drawH / 2));
+        }
+
+        context.drawImage(spriteImage, sourceX, sourceY, sourceW, sourceH, drawX, drawY, drawW, drawH);
+        context.restore();
     }
 
     function normalizeBrushSize(size, config) {
