@@ -1068,12 +1068,27 @@
         var minAngle = parseInt(config.minImageAngle, 10);
         var maxAngle = parseInt(config.maxImageAngle, 10);
         var speed = normalizeAutoRotateSpeed(component.autoRotateSpeed, config);
+        var minSpeed = parseInt(config.minAutoRotateSpeed, 10);
+        var maxSpeed = parseInt(config.maxAutoRotateSpeed, 10);
+        var speedFactor;
 
         if (isNaN(intervalMs) || intervalMs < 16) {
             intervalMs = DEFAULTS.autoRotateIntervalMs;
         }
 
-        intervalMs = Math.max(16, Math.round(intervalMs / Math.max(1, speed)));
+        if (isNaN(minSpeed)) {
+            minSpeed = DEFAULTS.minAutoRotateSpeed;
+        }
+
+        if (isNaN(maxSpeed) || maxSpeed <= minSpeed) {
+            maxSpeed = Math.max(minSpeed + 1, DEFAULTS.maxAutoRotateSpeed);
+        }
+
+        // Map slider speed to a factor in [1, 20], keeping speed 1 unchanged.
+        speedFactor = 1 + (19 * ((speed - minSpeed) / (maxSpeed - minSpeed)));
+        speedFactor = Math.max(1, Math.min(20, speedFactor));
+
+        intervalMs = Math.max(16, Math.round(intervalMs / speedFactor));
 
         if (isNaN(minAngle)) {
             minAngle = DEFAULTS.minImageAngle;
