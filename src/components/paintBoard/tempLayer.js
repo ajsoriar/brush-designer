@@ -145,6 +145,21 @@
         showBrushOutline(tempLayer, left, top, squareSize, false);
     }
 
+    function showRectangle(tempLayer, point, width, height) {
+        var left;
+        var top;
+
+        if (!tempLayer || !point) {
+            return;
+        }
+
+        width = Math.max(1, Math.round(width));
+        height = Math.max(1, Math.round(height));
+        left = Math.round(point.x - (width / 2));
+        top = Math.round(point.y - (height / 2));
+        showBrushRectangleOutline(tempLayer, left, top, width, height);
+    }
+
     function showBrushOutline(tempLayer, left, top, size, circle) {
         var namespace = "http://www.w3.org/2000/svg";
         var screenPixel = getScreenPixelScale(tempLayer);
@@ -179,6 +194,45 @@
             outline.setAttribute("width", innerSize);
             outline.setAttribute("height", innerSize);
         }
+
+        svg.appendChild(outline);
+
+        tempLayer.tempShape = null;
+        tempLayer.innerHTML = "";
+        if (virtualLine) {
+            tempLayer.appendChild(virtualLine);
+        }
+        tempLayer.appendChild(svg);
+    }
+
+    function showBrushRectangleOutline(tempLayer, left, top, width, height) {
+        var namespace = "http://www.w3.org/2000/svg";
+        var screenPixel = getScreenPixelScale(tempLayer);
+        var inset = Math.min(Math.min(width, height) / 2, screenPixel / 2);
+        var innerWidth = Math.max(0, width - (inset * 2));
+        var innerHeight = Math.max(0, height - (inset * 2));
+        var virtualLine = tempLayer && tempLayer.querySelector ? tempLayer.querySelector(".virtual-line-svg") : null;
+        var svg = document.createElementNS(namespace, "svg");
+        var outline = document.createElementNS(namespace, "rect");
+
+        svg.classList.add("paint-board-temp-brush-svg");
+        svg.style.left = left + "px";
+        svg.style.top = top + "px";
+        svg.style.width = width + "px";
+        svg.style.height = height + "px";
+        svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+
+        outline.classList.add("paint-board-temp-brush-outline");
+        outline.setAttribute("stroke-width", screenPixel);
+
+        if (innerWidth === 0 || innerHeight === 0) {
+            outline.classList.add("paint-board-temp-brush-outline-solid");
+        }
+
+        outline.setAttribute("x", inset);
+        outline.setAttribute("y", inset);
+        outline.setAttribute("width", innerWidth);
+        outline.setAttribute("height", innerHeight);
 
         svg.appendChild(outline);
 
@@ -367,6 +421,7 @@
         updateLine: updateLine,
         showCircle: showCircle,
         showSquare: showSquare,
+        showRectangle: showRectangle,
         clearBrushOutline: clearBrushOutline,
         clear: clear
     };

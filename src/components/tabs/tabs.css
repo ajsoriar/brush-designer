@@ -1,0 +1,114 @@
+.tabs {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+}
+
+.tabs-header-row {
+    background: #4a4a4a;
+    border-bottom: 1px solid #cfcfcf;
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 auto;
+}
+
+.tabs-header {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.tabs-header::-webkit-scrollbar {
+    display: none;
+}
+
+.tabs-scroll-arrow {
+    align-items: center;
+    background: #e8e8e8;
+    border: none;
+    box-sizing: border-box;
+    cursor: pointer;
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: center;
+    padding: 0 6px;
+    transition: background-color 0.15s ease;
+}
+
+.tabs-scroll-arrow:hover:not(:disabled) {
+    background: #d4d4d4;
+}
+
+.tabs-scroll-arrow:disabled {
+    cursor: default;
+    opacity: 0.35;
+}
+
+.tabs-scroll-arrow[hidden] {
+    display: none;
+}
+
+.tabs-scroll-arrow-icon {
+    display: block;
+    height: 12px;
+    width: 6px;
+}
+
+.tabs-scroll-arrow-right .tabs-scroll-arrow-icon {
+    transform: scaleX(-1);
+}
+
+.tabs-tab {
+    background: #ececec;
+    border: none;
+    border-bottom: 1px solid transparent;
+    box-sizing: border-box;
+    color: #555;
+    cursor: pointer;
+    flex: 0 0 auto;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 6px;
+    white-space: nowrap;
+}
+
+.tabs-tab:hover {
+    background: #e0e0e0;
+    color: #222;
+}
+
+.tabs-tab.is-active {
+    border-bottom-color: #3b82f6;
+    color: #222;
+}
+
+.tabs-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    position: relative;
+}
+
+.tabs-panel {
+    align-items: center;
+    box-sizing: border-box;
+    color: #666;
+    display: none;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    height: 100%;
+    justify-content: center;
+    letter-spacing: 0.2px;
+    padding: 12px;
+    text-align: center;
+    width: 100%;
+}
+
+.tabs-panel.is-active {
+    display: flex;
+}

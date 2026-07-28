@@ -22,6 +22,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     var appGradientPanel = null;
     var appLinesDesigner = null;
     var appEmojiPicker = null;
+    var appImagesPicker = null;
     var appHarmonograph = null;
     var appSvgExporter = null;
     var appBrightnessContrast = null;
@@ -31,6 +32,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         name: "grinning face",
         size: 128
     };
+    var DEFAULT_IMAGE_BRUSH = {
+        dataUrl: null,
+        width: 0,
+        height: 0,
+        size: 128,
+        angle: 0,
+        useRealSize: false,
+        colorize: false,
+        tintKeepShading: false,
+        crazy: false,
+        image: null
+    };
+    var DEFAULT_IMAGE_BRUSH_SCALE_SPEED = 2;
     var syncingLineWidthComponents = false;
     var documentCount = 0;
     var activePaintBoard = null;
@@ -55,6 +69,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         "STAR-GENERATOR",
         "HARMONOGRAPH",
         "EMOJI",
+        "IMAGES",
         "CROP-BOARD",
         "TEXT",
         "REMOVE"
@@ -2194,6 +2209,131 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         return appEmojiPicker;
     }
 
+    function openImagesPickerWindow() {
+        var existingWindow = WindowsManager.getWindowByWindowId("images-picker");
+        var pickerWidth = 360;
+        var pickerHeight = 420;
+        var pickerSizeControlHeight = 44;
+        var pickerPreviewHeight = 144;
+        var pickerContentHeight = pickerHeight + pickerPreviewHeight + pickerSizeControlHeight;
+        var selectedImageBrush = getCurrentImageBrush();
+        var selectedImageBrushScaleSpeed = getCurrentImageBrushScaleSpeed();
+        var pickerWindow;
+
+        if (existingWindow) {
+            WindowsManager.bringToFront(existingWindow);
+            if (appImagesPicker && appImagesPicker.setBrushSize) {
+                appImagesPicker.setBrushSize(selectedImageBrush.size, true);
+            }
+            if (appImagesPicker && appImagesPicker.setUseRealSize) {
+                appImagesPicker.setUseRealSize(!!selectedImageBrush.useRealSize, true);
+            }
+            if (appImagesPicker && appImagesPicker.setColorize) {
+                appImagesPicker.setColorize(!!selectedImageBrush.colorize, true);
+            }
+            if (appImagesPicker && appImagesPicker.setTintKeepShading) {
+                appImagesPicker.setTintKeepShading(!!selectedImageBrush.tintKeepShading, true);
+            }
+            if (appImagesPicker && appImagesPicker.setCrazy) {
+                appImagesPicker.setCrazy(!!selectedImageBrush.crazy, true);
+            }
+            if (appImagesPicker && appImagesPicker.setFrontColor) {
+                appImagesPicker.setFrontColor(getFrontColor());
+            }
+            if (appImagesPicker && appImagesPicker.setScaleSpeed) {
+                appImagesPicker.setScaleSpeed(selectedImageBrushScaleSpeed, true);
+            }
+            if (appImagesPicker && appImagesPicker.setImageAngle) {
+                appImagesPicker.setImageAngle(selectedImageBrush.angle || 0, true);
+            }
+            return appImagesPicker;
+        }
+
+        pickerWindow = WindowsManager.create({
+            id: "images-picker-window",
+            windowId: "images-picker",
+            title: "Images Picker",
+            type: "TOOL",
+            x: 80,
+            y: 140,
+            width: pickerWidth + 16,
+            height: pickerContentHeight + 36,
+            minWidth: 240,
+            minHeight: 240,
+            resizable: true,
+            scrollBarX: false,
+            scrollBarY: false,
+            contentCentered: false,
+            contentId: "images-picker-window-content",
+            beforeClose: function() {
+                if (appImagesPicker && appImagesPicker.destroy) {
+                    appImagesPicker.destroy();
+                    appImagesPicker = null;
+                }
+                return true;
+            }
+        });
+
+        appImagesPicker = ImagesPicker({
+            id: "app-images-picker",
+            containerId: pickerWindow.contentId,
+            width: pickerWidth,
+            height: pickerHeight,
+            brushSize: selectedImageBrush.size,
+            useRealSize: !!selectedImageBrush.useRealSize,
+            colorize: !!selectedImageBrush.colorize,
+            tintKeepShading: !!selectedImageBrush.tintKeepShading,
+            crazy: !!selectedImageBrush.crazy,
+            frontColor: getFrontColor(),
+            scaleSpeed: selectedImageBrushScaleSpeed,
+            imageAngle: selectedImageBrush.angle || 0,
+            onImageSelected: function(imageBrush) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), imageBrush));
+
+                if (global.PaintTools && typeof global.PaintTools.use === "function") {
+                    global.PaintTools.use("IMAGES");
+                }
+            },
+            onBrushSizeChange: function(size) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    size: size
+                }));
+            },
+            onUseRealSizeChange: function(useRealSize) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    useRealSize: !!useRealSize
+                }));
+            },
+            onColorizeChange: function(colorize) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    colorize: !!colorize
+                }));
+            },
+            onTintKeepShadingChange: function(tintKeepShading) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    tintKeepShading: !!tintKeepShading
+                }));
+            },
+            onCrazyChange: function(crazy) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    crazy: !!crazy
+                }));
+                syncImageBrushCrazyOptions(!!crazy);
+            },
+            onScaleSpeedChange: function(speed) {
+                setCurrentImageBrushScaleSpeed(speed);
+            },
+            onImageAngleChange: function(angle) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    angle: angle
+                }));
+            }
+        });
+
+        pickerWindow.scaleToContent(pickerWidth, pickerContentHeight);
+        return appImagesPicker;
+    }
+
     function getCurrentEmojiBrush() {
         if (!global.App || !global.App.memory) {
             return normalizeEmojiBrush(DEFAULT_EMOJI_BRUSH);
@@ -2204,6 +2344,198 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return global.App.memory.currentEmojiBrush;
+    }
+
+    function getCurrentImageBrush() {
+        if (!global.App || !global.App.memory) {
+            return normalizeImageBrush(DEFAULT_IMAGE_BRUSH);
+        }
+
+        if (!global.App.memory.currentImageBrush) {
+            return setCurrentImageBrush(DEFAULT_IMAGE_BRUSH);
+        }
+
+        return global.App.memory.currentImageBrush;
+    }
+
+    function setCurrentImageBrush(imageBrush) {
+        var previous = global.App && global.App.memory ? global.App.memory.currentImageBrush : null;
+        var brush = normalizeImageBrush(imageBrush, previous);
+
+        if (previous && previous.dataUrl === brush.dataUrl) {
+            brush.image = previous.image || null;
+        }
+
+        preloadImageBrushImage(brush);
+
+        if (global.App && global.App.memory) {
+            global.App.memory.currentImageBrush = brush;
+        }
+
+        return brush;
+    }
+
+    function adjustCurrentImageBrushSize(delta, options) {
+        var current = getCurrentImageBrush();
+        var step = parseInt(delta, 10);
+        var nextSize;
+        var nextBrush;
+
+        if (isNaN(step) || step === 0) {
+            return current;
+        }
+
+        nextSize = normalizeImageBrushSize((parseInt(current.size, 10) || DEFAULT_IMAGE_BRUSH.size) + step);
+        nextBrush = setCurrentImageBrush(extend(extend({}, current), {
+            size: nextSize,
+            useRealSize: false
+        }));
+
+        if (appImagesPicker) {
+            if (appImagesPicker.setUseRealSize) {
+                appImagesPicker.setUseRealSize(false, true);
+            }
+            if (appImagesPicker.setBrushSize) {
+                appImagesPicker.setBrushSize(nextSize, true);
+            }
+        }
+
+        if (!options || options.silent !== true) {
+            notifyImageBrushSizeChanged(nextSize);
+        }
+
+        return nextBrush;
+    }
+
+    function getCurrentImageBrushScaleSpeed() {
+        if (!global.App || !global.App.memory) {
+            return normalizeImageBrushScaleSpeed(DEFAULT_IMAGE_BRUSH_SCALE_SPEED);
+        }
+
+        if (typeof global.App.memory.currentImageBrushScaleSpeed === "undefined") {
+            return setCurrentImageBrushScaleSpeed(DEFAULT_IMAGE_BRUSH_SCALE_SPEED);
+        }
+
+        return normalizeImageBrushScaleSpeed(global.App.memory.currentImageBrushScaleSpeed);
+    }
+
+    function setCurrentImageBrushScaleSpeed(speed) {
+        var normalized = normalizeImageBrushScaleSpeed(speed);
+
+        if (global.App && global.App.memory) {
+            global.App.memory.currentImageBrushScaleSpeed = normalized;
+        }
+
+        if (appImagesPicker && appImagesPicker.setScaleSpeed) {
+            appImagesPicker.setScaleSpeed(normalized, true);
+        }
+
+        return normalized;
+    }
+
+    function normalizeImageBrushScaleSpeed(speed) {
+        var numericSpeed = parseInt(speed, 10);
+
+        if (isNaN(numericSpeed)) {
+            numericSpeed = DEFAULT_IMAGE_BRUSH_SCALE_SPEED;
+        }
+
+        return Math.max(1, Math.min(5, numericSpeed));
+    }
+
+    function notifyImageBrushSizeChanged(size) {
+        global.dispatchEvent(new global.CustomEvent("paint-image-brush-size-change", {
+            detail: {
+                size: size
+            }
+        }));
+    }
+
+    function normalizeImageBrush(imageBrush, previous) {
+        var normalized = imageBrush || DEFAULT_IMAGE_BRUSH;
+        var dataUrl = typeof normalized.dataUrl === "string" && normalized.dataUrl ? normalized.dataUrl : null;
+        var width = parseInt(normalized.width, 10) || 0;
+        var height = parseInt(normalized.height, 10) || 0;
+        var size = normalizeImageBrushSize(normalized.size || (previous && previous.size) || DEFAULT_IMAGE_BRUSH.size);
+        var useRealSize = !!(normalized.useRealSize);
+
+        return {
+            dataUrl: dataUrl,
+            width: Math.max(0, width),
+            height: Math.max(0, height),
+            size: size,
+            angle: normalizeImageBrushAngle(normalized.angle),
+            useRealSize: useRealSize,
+            colorize: !!normalized.colorize,
+            tintKeepShading: !!normalized.tintKeepShading,
+            crazy: !!normalized.crazy,
+            image: null
+        };
+    }
+
+    function normalizeImageBrushAngle(angle) {
+        var numericAngle = parseInt(angle, 10);
+
+        if (isNaN(numericAngle)) {
+            numericAngle = 0;
+        }
+
+        return Math.max(0, Math.min(360, numericAngle));
+    }
+
+    function syncImageBrushCrazyOptions(enabled) {
+        var api = global.ToolsCrazyOptionsApi;
+
+        if (!api) {
+            return;
+        }
+
+        if (enabled) {
+            if (typeof api.applySetup === "function") {
+                api.applySetup("random-lines-crazy");
+            }
+            selectSimpleColorPickerFirstColumnCenterColor();
+            return;
+        }
+
+        if (typeof api.resetSetup === "function") {
+            api.resetSetup();
+        }
+
+        if (typeof api.setOptions === "function") {
+            api.setOptions({ active: false });
+        }
+
+        if (global.App && global.App.memory) {
+            global.App.memory.rainbowCrazyMode = false;
+        }
+    }
+
+    function selectSimpleColorPickerFirstColumnCenterColor() {
+        var api = global.SimpleColorPickerApi;
+
+        if (api && typeof api.selectFirstColumnCenterColor === "function") {
+            api.selectFirstColumnCenterColor();
+        }
+    }
+
+    function normalizeImageBrushSize(size) {
+        var numericSize = parseInt(size, 10);
+
+        if (isNaN(numericSize)) {
+            numericSize = DEFAULT_IMAGE_BRUSH.size;
+        }
+
+        return Math.max(16, Math.min(512, numericSize));
+    }
+
+    function preloadImageBrushImage(brush) {
+        if (!brush || !brush.dataUrl || brush.image) {
+            return;
+        }
+
+        brush.image = new Image();
+        brush.image.src = brush.dataUrl;
     }
 
     function setCurrentEmojiBrush(emoji) {
@@ -3017,6 +3349,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             appBigColorPicker.setActiveColor(color);
         }
 
+        if (appImagesPicker && appImagesPicker.setFrontColor) {
+            appImagesPicker.setFrontColor(color);
+        }
+
         if (global.ForegroundBackgroundColorsApi &&
             global.ForegroundBackgroundColorsApi.setFrontColor) {
             global.ForegroundBackgroundColorsApi.setFrontColor(color, true);
@@ -3096,9 +3432,14 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         getLinesDesignerApi: getLinesDesignerApi,
         getRandomLinesDesignerApi: getRandomLinesDesignerApi,
         getCurrentEmojiBrush: getCurrentEmojiBrush,
+        getCurrentImageBrush: getCurrentImageBrush,
+        getCurrentImageBrushScaleSpeed: getCurrentImageBrushScaleSpeed,
+        setCurrentImageBrush: setCurrentImageBrush,
+        adjustCurrentImageBrushSize: adjustCurrentImageBrushSize,
         openPaintToolsWindow: openPaintToolsWindow,
         openLayersPanelWindow: openLayersPanelWindow,
         openEmojiPickerWindow: openEmojiPickerWindow,
+        openImagesPickerWindow: openImagesPickerWindow,
         openHarmonographWindow: openHarmonographWindow,
         openTheGlobalGoalsPickerWindow: openTheGlobalGoalsPickerWindow,
         openTransparentFrameExampleWindow: openTransparentFrameExampleWindow,

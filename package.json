@@ -11,14 +11,19 @@
     "dev": "vite --open /",
     "start": "vite --open /",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:images": "node ./imgLibs/tools/build-images.js",
+    "build:images:data": "node ./imgLibs/tools/export-sprites-data.js",
+    "build:images:all": "npm run build:images && npm run build:images:data"
   },
   "dependencies": {
     "ajsr-confirm": "file:vendor/ajsr-confirm",
     "ajsr-notify": "file:vendor/ajsr-notify",
+    "bmp-js": "^0.1.0",
     "div-lines": "file:vendor/div-lines",
     "emoji-picker-element": "^1.29.1",
-    "jquery": "2.2.3"
+    "jquery": "2.2.3",
+    "sharp": "^0.34.3"
   },
   "devDependencies": {
     "vite": "^8.0.14"

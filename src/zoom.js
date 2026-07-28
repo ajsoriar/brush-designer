@@ -41,6 +41,10 @@
             return;
         }
 
+        if (isImageBrushResizeShortcut(event)) {
+            return;
+        }
+
         direction = getZoomDirection(event);
 
         if (!direction) {
@@ -68,6 +72,10 @@
         board = getBoardFromEvent(event);
 
         if (!board) {
+            return;
+        }
+
+        if (isImageBrushResizeShortcut(event)) {
             return;
         }
 
@@ -580,6 +588,34 @@
             tagName === "TEXTAREA" ||
             tagName === "SELECT"
         ));
+    }
+
+    function isImageBrushResizeShortcut(event) {
+        var mode;
+        var isPlusOrMinus;
+
+        if (!event) {
+            return false;
+        }
+
+        isPlusOrMinus = (
+            event.key === "+" ||
+            event.key === "=" ||
+            event.key === "-" ||
+            event.code === "NumpadAdd" ||
+            event.code === "NumpadSubtract"
+        );
+
+        if (!event.shiftKey && !isPlusOrMinus) {
+            return false;
+        }
+
+        if (!global.PaintTools || typeof global.PaintTools.getMode !== "function") {
+            return false;
+        }
+
+        mode = global.PaintTools.getMode();
+        return mode === "IMAGES";
     }
 
     document.addEventListener("pointerdown", handlePanPointerDown, true);

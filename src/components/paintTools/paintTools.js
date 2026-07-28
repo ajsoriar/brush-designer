@@ -36,6 +36,7 @@
         "STAR-GENERATOR": new URL("./icons/paint-tools_poligon-star.png", import.meta.url).href,
         "HARMONOGRAPH": new URL("./icons/paint-tools_harmonograph.png", import.meta.url).href,
         "EMOJI": new URL("./icons/paint-tools_emoji.png", import.meta.url).href,
+        "IMAGES": new URL("./icons/paint-tools_imgs.png", import.meta.url).href,
         "CROP-BOARD": new URL("./icons/paint-tools_crop.png", import.meta.url).href,
         "PENCIL-TOOL": new URL("./icons/paint-tools_pencil.png", import.meta.url).href,
         "TEXT": new URL("./icons/paint-tools_text.png", import.meta.url).href,
@@ -68,6 +69,17 @@
                         name: "grinning face"
                     }
                 });
+            }
+        },
+        "IMAGES": function(component) {
+            if (global.PaintTools && global.PaintTools.use) {
+                global.PaintTools.use("IMAGES");
+            } else {
+                component.setActiveTool("IMAGES");
+            }
+
+            if (global.AppOpenWindows && global.AppOpenWindows.openImagesPickerWindow) {
+                global.AppOpenWindows.openImagesPickerWindow();
             }
         },
         "POINTER-TOOL": function() {
@@ -114,6 +126,7 @@
         "STAR-GENERATOR": "Star",
         "HARMONOGRAPH": "Harmonograph",
         "EMOJI": "Emoji",
+        "IMAGES": "Images",
         "RANDOM-LINES": "Random Lines",
         "CROP-BOARD": "Crop Board",
         "TEXT": "Text",

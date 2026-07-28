@@ -1,0 +1,1099 @@
+﻿(function(global) {
+
+    "use strict";
+
+    var libraryTxtUrlMap = buildLibraryTxtUrlMap();
+    var DEFAULT_LIBRARY_ID = "DEFAULT";
+
+    var DEFAULTS = {
+        id: null,
+        containerId: null,
+        width: 360,
+        height: 420,
+        previewSize: 128,
+        brushSize: 128,
+        useRealSize: false,
+        colorize: false,
+        tintKeepShading: false,
+        crazy: false,
+        frontColor: "#000000",
+        scaleSpeed: 2,
+        imageAngle: 0,
+        minBrushSize: 16,
+        maxBrushSize: 512,
+        minScaleSpeed: 1,
+        maxScaleSpeed: 5,
+        minImageAngle: 0,
+        maxImageAngle: 360,
+        onImageSelected: null,
+        onBrushSizeChange: null,
+        onUseRealSizeChange: null,
+        onColorizeChange: null,
+        onTintKeepShadingChange: null,
+        onCrazyChange: null,
+        onScaleSpeedChange: null,
+        onImageAngleChange: null
+    };
+
+    var THUMB_IMAGE_SIZE = 90;
+
+    function ImagesPicker(options) {
+        var config = extend(extend({}, DEFAULTS), options || {});
+        var container = getContainer(config.containerId);
+        var sizeControl = document.createElement("div");
+        var sizeSlider = document.createElement("input");
+        var sizeValue = document.createElement("span");
+        var realSizeControl = document.createElement("div");
+        var realSizeCheckbox = document.createElement("input");
+        var realSizeLabelWrap = document.createElement("div");
+        var realSizeLabelText = document.createElement("span");
+        var realSizeMetricText = document.createElement("span");
+        var noneControl = document.createElement("label");
+        var noneRadio = document.createElement("input");
+        var noneLabelText = document.createElement("span");
+        var colorizeControl = document.createElement("label");
+        var colorizeCheckbox = document.createElement("input");
+        var colorizeLabelText = document.createElement("span");
+        var tintControl = document.createElement("label");
+        var tintCheckbox = document.createElement("input");
+        var tintLabelText = document.createElement("span");
+        var crazyControl = document.createElement("label");
+        var crazyCheckbox = document.createElement("input");
+        var crazyLabelText = document.createElement("span");
+        var colorizeSwatch = document.createElement("span");
+        var sizeHint = document.createElement("div");
+        var scaleSpeedControl = document.createElement("div");
+        var scaleSpeedLabel = document.createElement("span");
+        var scaleSpeedSlider = document.createElement("input");
+        var scaleSpeedValue = document.createElement("span");
+        var angleControl = document.createElement("div");
+        var angleLabel = document.createElement("span");
+        var angleSlider = document.createElement("input");
+        var angleValue = document.createElement("span");
+        var angleResetButton = document.createElement("button");
+        var preview = document.createElement("div");
+        var previewPlaceholder = document.createElement("span");
+        var previewCanvas = document.createElement("canvas");
+        var previewResolution = document.createElement("div");
+        var element = document.createElement("div");
+        var bodyPlaceholder = document.createElement("div");
+        var componentId = config.id || ("images-picker-" + Date.now());
+        var colorModeGroupName = componentId + "-color-mode";
+        var component;
+        var bodyTabs;
+
+        element.id = componentId;
+        element.className = "images-picker";
+        element.style.width = config.width + "px";
+        element.style.height = config.height + "px";
+
+        sizeControl.className = "images-picker-size-control";
+        sizeSlider.className = "images-picker-size-slider";
+        sizeSlider.type = "range";
+        sizeSlider.min = String(config.minBrushSize);
+        sizeSlider.max = String(config.maxBrushSize);
+        sizeSlider.step = "1";
+        sizeValue.className = "images-picker-size-value";
+        sizeControl.appendChild(sizeSlider);
+        sizeControl.appendChild(sizeValue);
+
+        realSizeControl.className = "images-picker-real-size-control";
+        realSizeCheckbox.className = "images-picker-real-size-checkbox";
+        realSizeCheckbox.type = "checkbox";
+        realSizeLabelWrap.className = "images-picker-real-size-texts";
+        realSizeLabelText.className = "images-picker-real-size-label";
+        realSizeLabelText.textContent = "Real Size";
+        realSizeMetricText.className = "images-picker-real-size-metric";
+        realSizeMetricText.textContent = "(-)";
+        realSizeLabelWrap.appendChild(realSizeLabelText);
+        realSizeLabelWrap.appendChild(realSizeMetricText);
+        realSizeControl.appendChild(realSizeCheckbox);
+        realSizeControl.appendChild(realSizeLabelWrap);
+
+        noneControl.className = "images-picker-none-control";
+        noneRadio.className = "images-picker-none-radio";
+        noneRadio.type = "radio";
+        noneRadio.name = colorModeGroupName;
+        noneLabelText.className = "images-picker-none-label";
+        noneLabelText.textContent = "None";
+        noneControl.appendChild(noneRadio);
+        noneControl.appendChild(noneLabelText);
+        realSizeControl.appendChild(noneControl);
+
+        colorizeControl.className = "images-picker-colorize-control";
+        colorizeCheckbox.className = "images-picker-colorize-checkbox";
+        colorizeCheckbox.type = "radio";
+        colorizeCheckbox.name = colorModeGroupName;
+        colorizeLabelText.className = "images-picker-colorize-label";
+        colorizeLabelText.textContent = "Solid";
+
+        tintControl.className = "images-picker-tint-control";
+        tintCheckbox.className = "images-picker-tint-checkbox";
+        tintCheckbox.type = "radio";
+        tintCheckbox.name = colorModeGroupName;
+        tintLabelText.className = "images-picker-tint-label";
+        tintLabelText.textContent = "Tint";
+
+        colorizeSwatch.className = "images-picker-colorize-swatch";
+        colorizeControl.appendChild(colorizeCheckbox);
+        colorizeControl.appendChild(colorizeLabelText);
+        realSizeControl.appendChild(colorizeControl);
+        tintControl.appendChild(tintCheckbox);
+        tintControl.appendChild(tintLabelText);
+        tintControl.appendChild(colorizeSwatch);
+        realSizeControl.appendChild(tintControl);
+
+        crazyControl.className = "images-picker-crazy-control";
+        crazyCheckbox.className = "images-picker-crazy-checkbox";
+        crazyCheckbox.type = "radio";
+        crazyCheckbox.name = colorModeGroupName;
+        crazyLabelText.className = "images-picker-crazy-label";
+        crazyLabelText.textContent = "Crazy";
+        crazyControl.appendChild(crazyCheckbox);
+        crazyControl.appendChild(crazyLabelText);
+        realSizeControl.appendChild(crazyControl);
+
+        sizeHint.className = "images-picker-size-hint";
+        sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
+
+        scaleSpeedControl.className = "images-picker-scale-speed-control";
+        scaleSpeedLabel.className = "images-picker-scale-speed-label";
+        scaleSpeedLabel.textContent = "Scaling speed";
+        scaleSpeedSlider.className = "images-picker-scale-speed-slider";
+        scaleSpeedSlider.type = "range";
+        scaleSpeedSlider.min = String(config.minScaleSpeed);
+        scaleSpeedSlider.max = String(config.maxScaleSpeed);
+        scaleSpeedSlider.step = "1";
+        scaleSpeedValue.className = "images-picker-scale-speed-value";
+        scaleSpeedControl.appendChild(scaleSpeedLabel);
+        scaleSpeedControl.appendChild(scaleSpeedSlider);
+        scaleSpeedControl.appendChild(scaleSpeedValue);
+
+        angleControl.className = "images-picker-angle-control";
+        angleLabel.className = "images-picker-angle-label";
+        angleLabel.textContent = "Angle";
+        angleSlider.className = "images-picker-angle-slider";
+        angleSlider.type = "range";
+        angleSlider.min = String(config.minImageAngle);
+        angleSlider.max = String(config.maxImageAngle);
+        angleSlider.step = "1";
+        angleValue.className = "images-picker-angle-value";
+        angleResetButton.className = "images-picker-angle-reset";
+        angleResetButton.type = "button";
+        angleResetButton.textContent = "reset";
+        angleControl.appendChild(angleLabel);
+        angleControl.appendChild(angleSlider);
+        angleControl.appendChild(angleValue);
+        angleControl.appendChild(angleResetButton);
+
+        preview.className = "images-picker-preview";
+        preview.style.width = config.width + "px";
+        previewPlaceholder.className = "images-picker-preview-placeholder";
+        previewPlaceholder.textContent = "No image selected";
+        previewPlaceholder.style.fontSize = Math.max(14, Math.min(20, Math.round(config.previewSize / 8))) + "px";
+        previewCanvas.className = "images-picker-preview-canvas";
+        previewCanvas.width = config.previewSize;
+        previewCanvas.height = config.previewSize;
+        previewCanvas.setAttribute("aria-hidden", "true");
+        previewCanvas.style.display = "none";
+        previewResolution.className = "images-picker-preview-resolution";
+        previewResolution.textContent = "-";
+        preview.appendChild(previewPlaceholder);
+        preview.appendChild(previewCanvas);
+        preview.appendChild(previewResolution);
+
+        bodyPlaceholder.id = componentId + "-body";
+        bodyPlaceholder.className = "images-picker-body-placeholder";
+        element.appendChild(bodyPlaceholder);
+
+        component = {
+            id: componentId,
+            element: element,
+            previewElement: preview,
+            sizeControl: sizeControl,
+            sizeSlider: sizeSlider,
+            sizeValue: sizeValue,
+            realSizeControl: realSizeControl,
+            realSizeCheckbox: realSizeCheckbox,
+            realSizeLabelWrap: realSizeLabelWrap,
+            realSizeLabelText: realSizeLabelText,
+            realSizeMetricText: realSizeMetricText,
+            noneControl: noneControl,
+            noneRadio: noneRadio,
+            noneLabelText: noneLabelText,
+            colorizeControl: colorizeControl,
+            colorizeCheckbox: colorizeCheckbox,
+            colorizeLabelText: colorizeLabelText,
+            tintControl: tintControl,
+            tintCheckbox: tintCheckbox,
+            tintLabelText: tintLabelText,
+            crazyControl: crazyControl,
+            crazyCheckbox: crazyCheckbox,
+            crazyLabelText: crazyLabelText,
+            colorizeSwatch: colorizeSwatch,
+            sizeHint: sizeHint,
+            scaleSpeedControl: scaleSpeedControl,
+            scaleSpeedLabel: scaleSpeedLabel,
+            scaleSpeedSlider: scaleSpeedSlider,
+            scaleSpeedValue: scaleSpeedValue,
+            angleControl: angleControl,
+            angleLabel: angleLabel,
+            angleSlider: angleSlider,
+            angleValue: angleValue,
+            angleResetButton: angleResetButton,
+            previewCanvas: previewCanvas,
+            previewPlaceholder: previewPlaceholder,
+            previewResolution: previewResolution,
+            brushSize: normalizeBrushSize(config.brushSize, config),
+            useRealSize: !!config.useRealSize,
+            colorize: !!config.colorize,
+            tintKeepShading: !!config.tintKeepShading,
+            crazy: !!config.crazy,
+            frontColor: normalizeFrontColor(config.frontColor),
+            scaleSpeed: normalizeScaleSpeed(config.scaleSpeed, config),
+            imageAngle: normalizeImageAngle(config.imageAngle, config),
+            selectedImage: null,
+            onImageSelected: config.onImageSelected,
+            getBrushSize: function() {
+                return component.brushSize;
+            },
+            setBrushSize: function(size, skipCallback) {
+                setBrushSize(component, config, size, skipCallback);
+            },
+            setUseRealSize: function(value, skipCallback) {
+                setUseRealSize(component, config, value, skipCallback);
+            },
+            setColorize: function(value, skipCallback) {
+                setColorize(component, config, value, skipCallback);
+            },
+            setTintKeepShading: function(value, skipCallback) {
+                setTintKeepShading(component, config, value, skipCallback);
+            },
+            setCrazy: function(value, skipCallback) {
+                setCrazy(component, config, value, skipCallback);
+            },
+            setFrontColor: function(color) {
+                setFrontColor(component, color);
+            },
+            getScaleSpeed: function() {
+                return component.scaleSpeed;
+            },
+            setScaleSpeed: function(value, skipCallback) {
+                setScaleSpeed(component, config, value, skipCallback);
+            },
+            getImageAngle: function() {
+                return component.imageAngle;
+            },
+            setImageAngle: function(value, skipCallback) {
+                setImageAngle(component, config, value, skipCallback);
+            },
+            setSelectedImage: function(selection) {
+                setSelectedImage(component, selection);
+            },
+            destroy: function() {
+                if (bodyTabs && bodyTabs.destroy) {
+                    bodyTabs.destroy();
+                }
+                if (sizeControl.parentNode) {
+                    sizeControl.parentNode.removeChild(sizeControl);
+                }
+                if (realSizeControl.parentNode) {
+                    realSizeControl.parentNode.removeChild(realSizeControl);
+                }
+                if (sizeHint.parentNode) {
+                    sizeHint.parentNode.removeChild(sizeHint);
+                }
+                if (scaleSpeedControl.parentNode) {
+                    scaleSpeedControl.parentNode.removeChild(scaleSpeedControl);
+                }
+                if (angleControl.parentNode) {
+                    angleControl.parentNode.removeChild(angleControl);
+                }
+                if (preview.parentNode) {
+                    preview.parentNode.removeChild(preview);
+                }
+                if (element.parentNode) {
+                    element.parentNode.removeChild(element);
+                }
+            }
+        };
+
+        setBrushSize(component, config, component.brushSize, true);
+        setUseRealSize(component, config, component.useRealSize, true);
+        setColorize(component, config, component.colorize, true);
+        setTintKeepShading(component, config, component.tintKeepShading, true);
+        setCrazy(component, config, component.crazy, true);
+        setFrontColor(component, component.frontColor);
+        setScaleSpeed(component, config, component.scaleSpeed, true);
+        setImageAngle(component, config, component.imageAngle, true);
+        updateRealSizeLabel(component);
+
+        sizeSlider.addEventListener("input", function() {
+            if (component.useRealSize) {
+                setUseRealSize(component, config, false);
+            }
+            setBrushSize(component, config, sizeSlider.value);
+        });
+
+        realSizeCheckbox.addEventListener("change", function() {
+            setUseRealSize(component, config, !!realSizeCheckbox.checked);
+        });
+
+        colorizeCheckbox.addEventListener("change", function() {
+            setColorize(component, config, !!colorizeCheckbox.checked);
+        });
+
+        noneRadio.addEventListener("change", function() {
+            if (noneRadio.checked) {
+                setColorModes(component, config, false, false, false, false);
+            }
+        });
+
+        tintCheckbox.addEventListener("change", function() {
+            setTintKeepShading(component, config, !!tintCheckbox.checked);
+        });
+
+        crazyCheckbox.addEventListener("change", function() {
+            setCrazy(component, config, !!crazyCheckbox.checked);
+        });
+
+        scaleSpeedSlider.addEventListener("input", function() {
+            setScaleSpeed(component, config, scaleSpeedSlider.value);
+        });
+
+        angleSlider.addEventListener("input", function() {
+            setImageAngle(component, config, angleSlider.value);
+        });
+
+        angleResetButton.addEventListener("click", function() {
+            setImageAngle(component, config, 0);
+        });
+
+        container.appendChild(sizeControl);
+        container.appendChild(realSizeControl);
+        container.appendChild(sizeHint);
+        container.appendChild(scaleSpeedControl);
+        container.appendChild(angleControl);
+        container.appendChild(preview);
+        container.appendChild(element);
+
+        if (global.Tabs) {
+            bodyTabs = global.Tabs({
+                id: componentId + "-tabs",
+                containerId: bodyPlaceholder.id,
+                tabs: [{
+                    id: "loading",
+                    label: "Loading",
+                    content: "Loading image libraries..."
+                }]
+            });
+            component.bodyTabs = bodyTabs;
+            loadLibrariesTabs(component, config, bodyPlaceholder.id);
+        }
+
+        return component;
+    }
+
+    function loadLibrariesTabs(component, config, containerId) {
+        try {
+            var librariesWithImages = Object.keys(libraryTxtUrlMap);
+
+            if (!librariesWithImages.length) {
+                renderTabs(component, containerId, [{
+                    id: "empty",
+                    label: "Libraries",
+                    content: "No libraries with images"
+                }]);
+                return;
+            }
+
+            loadLibraryDescriptors(librariesWithImages)
+                .then(function(descriptors) {
+                    var sortedDescriptors = sortLibraryDescriptors(descriptors);
+                    var tabs = sortedDescriptors.map(function(descriptor) {
+                        return {
+                            id: "lib-" + descriptor.id,
+                            label: descriptor.name,
+                            render: function(panel) {
+                                renderLibraryPanel(component, config, panel, descriptor.slug);
+                            }
+                        };
+                    });
+                    var defaultTabId = findDefaultTabId(tabs);
+
+                    renderTabs(component, containerId, tabs, defaultTabId);
+                })
+                .catch(function(error) {
+                    renderTabs(component, containerId, [{
+                        id: "error",
+                        label: "Libraries",
+                        content: "Could not load image libraries"
+                    }]);
+                    console.error(error);
+                });
+        } catch (error) {
+            renderTabs(component, containerId, [{
+                id: "error",
+                label: "Libraries",
+                content: "Could not load image libraries"
+            }]);
+            console.error(error);
+        }
+    }
+
+    function renderTabs(component, containerId, tabs, activeTabId) {
+        if (component.bodyTabs && component.bodyTabs.destroy) {
+            component.bodyTabs.destroy();
+        }
+
+        component.bodyTabs = global.Tabs({
+            id: component.id + "-tabs-runtime",
+            containerId: containerId,
+            tabs: tabs,
+            activeTabId: activeTabId || null
+        });
+    }
+
+    function findDefaultTabId(tabs) {
+        var defaultId = "lib-" + DEFAULT_LIBRARY_ID;
+        var hasDefault = tabs.some(function(tab) {
+            return tab.id === defaultId;
+        });
+
+        if (hasDefault) {
+            return defaultId;
+        }
+
+        return tabs[0] ? tabs[0].id : null;
+    }
+
+    function sortLibraryDescriptors(descriptors) {
+        return descriptors.slice().sort(function(a, b) {
+            var aDefault = a.id === DEFAULT_LIBRARY_ID ? 1 : 0;
+            var bDefault = b.id === DEFAULT_LIBRARY_ID ? 1 : 0;
+
+            if (aDefault !== bDefault) {
+                return bDefault - aDefault;
+            }
+
+            return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+    }
+
+    function loadLibraryDescriptors(slugs) {
+        return Promise.all(slugs.map(loadLibraryDescriptor));
+    }
+
+    function loadLibraryDescriptor(slug) {
+        var txtUrl = libraryTxtUrlMap[slug];
+
+        if (!txtUrl) {
+            return Promise.resolve({
+                slug: slug,
+                id: fallbackLibraryId(slug),
+                name: slugToLabel(slug)
+            });
+        }
+
+        return global.fetch(txtUrl)
+            .then(function(response) {
+                if (!response.ok) {
+                    throw new Error("Failed to load TXT header: " + response.status);
+                }
+
+                return response.text();
+            })
+            .then(function(content) {
+                var header = parseTxtHeaderMeta(content);
+
+                return {
+                    slug: slug,
+                    id: String(header.id || fallbackLibraryId(slug)),
+                    name: String(header.name || slugToLabel(slug))
+                };
+            })
+            .catch(function() {
+                return {
+                    slug: slug,
+                    id: fallbackLibraryId(slug),
+                    name: slugToLabel(slug)
+                };
+            });
+    }
+
+    function parseTxtHeaderMeta(content) {
+        var lines = String(content || "").split(/\r?\n/);
+        var result = {
+            id: "",
+            name: ""
+        };
+        var index;
+
+        for (index = 0; index < lines.length; index += 1) {
+            var line = lines[index];
+            var trimmed = String(line || "").trim();
+            var separatorIndex;
+            var key;
+            var value;
+
+            if (!trimmed) {
+                continue;
+            }
+
+            if (trimmed === "[[IMAGES_JSON]]") {
+                break;
+            }
+
+            separatorIndex = trimmed.indexOf("=");
+            if (separatorIndex < 1) {
+                continue;
+            }
+
+            key = trimmed.slice(0, separatorIndex).trim();
+            value = trimmed.slice(separatorIndex + 1).trim();
+
+            if (key === "id") {
+                result.id = value;
+            } else if (key === "name") {
+                result.name = value;
+            }
+        }
+
+        return result;
+    }
+
+    function fallbackLibraryId(slug) {
+        var normalized = toSlug(slug);
+
+        if (!normalized || normalized === "default") {
+            return DEFAULT_LIBRARY_ID;
+        }
+
+        return normalized.toUpperCase();
+    }
+
+    function slugToLabel(slug) {
+        var normalized = String(slug || "").replace(/[_-]+/g, " ").trim();
+
+        if (!normalized) {
+            return "Library";
+        }
+
+        return normalized.replace(/\b\w/g, function(letter) {
+            return letter.toUpperCase();
+        });
+    }
+
+    function renderLibraryPanel(component, config, panel, slug) {
+        var status = document.createElement("div");
+        var txtUrl = libraryTxtUrlMap[slug];
+
+        panel.innerHTML = "";
+        panel.className = "tabs-panel images-picker-library-panel";
+
+        status.className = "images-picker-library-status";
+        status.textContent = "Loading...";
+        panel.appendChild(status);
+
+        if (!txtUrl) {
+            status.textContent = "Could not find TXT for " + slug;
+            return;
+        }
+
+        ensureSpriteLibraryTxtLoader()
+            .then(function(loader) {
+                if (!loader || typeof loader.loadSpriteFromTxtUrl !== "function") {
+                    status.textContent = "SpriteLibraryTxtLoader is not available";
+                    return;
+                }
+
+                return loader.loadSpriteFromTxtUrl(txtUrl)
+                    .then(function(parsed) {
+                        var list;
+
+                        panel.innerHTML = "";
+                        list = buildThumbList(component, config, parsed, slug);
+                        panel.appendChild(list);
+
+                        if (!parsed.images || !parsed.images.length) {
+                            status.textContent = "No images in this library";
+                            panel.appendChild(status);
+                        }
+                    });
+            })
+            .catch(function(error) {
+                status.textContent = "Could not load " + txtUrl;
+                panel.innerHTML = "";
+                panel.appendChild(status);
+                console.error(error);
+            });
+    }
+
+    function ensureSpriteLibraryTxtLoader() {
+        if (global.SpriteLibraryTxtLoader && typeof global.SpriteLibraryTxtLoader.loadSpriteFromTxtUrl === "function") {
+            return Promise.resolve(global.SpriteLibraryTxtLoader);
+        }
+
+        return waitForSpriteLibraryTxtLoader(20, 50);
+    }
+
+    function waitForSpriteLibraryTxtLoader(retries, delayMs) {
+        return new Promise(function(resolve) {
+            var remaining = Math.max(0, parseInt(retries, 10) || 0);
+            var delay = Math.max(0, parseInt(delayMs, 10) || 0);
+
+            function check() {
+                if (global.SpriteLibraryTxtLoader && typeof global.SpriteLibraryTxtLoader.loadSpriteFromTxtUrl === "function") {
+                    resolve(global.SpriteLibraryTxtLoader);
+                    return;
+                }
+
+                if (remaining <= 0) {
+                    resolve(null);
+                    return;
+                }
+
+                remaining -= 1;
+                global.setTimeout(check, delay);
+            }
+
+            check();
+        });
+    }
+
+    function buildThumbList(component, config, parsed, slug) {
+        var list = document.createElement("ol");
+        var currentTop = 0;
+
+        list.id = component.id + "-default-outputs-" + slug;
+        list.className = "images-picker-outputs-list images-picker-default-outputs";
+
+        (parsed.images || []).forEach(function(meta, index) {
+            var li = document.createElement("li");
+            var canvas = document.createElement("canvas");
+            var thumb;
+
+            li.className = "images-picker-output-item";
+            li.setAttribute("data-order", String(meta.order || (index + 1)));
+            canvas.className = "images-picker-output-canvas";
+            canvas.width = THUMB_IMAGE_SIZE;
+            canvas.height = THUMB_IMAGE_SIZE;
+
+            thumb = drawThumb(canvas, parsed.imageElement, {
+                top: currentTop,
+                w: Number(meta.w || 0),
+                h: Number(meta.h || 0)
+            });
+
+            currentTop += Number(meta.h || 0);
+
+            if (thumb) {
+                li.appendChild(canvas);
+                li.addEventListener("click", function() {
+                    selectThumb(component, list, li, parsed.imageElement, thumb);
+                    notifyImageSelected(component, config, parsed.imageElement, thumb, meta, slug);
+                });
+            }
+
+            list.appendChild(li);
+        });
+
+        return list;
+    }
+
+    function drawThumb(canvas, spriteImage, rect) {
+        var ctx = canvas.getContext("2d");
+        var w = Number(rect.w || 0);
+        var h = Number(rect.h || 0);
+        var top = Number(rect.top || 0);
+        var scale;
+        var targetW;
+        var targetH;
+        var x;
+        var y;
+
+        if (!ctx || !spriteImage || !w || !h) {
+            return null;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        scale = Math.min(canvas.width / w, canvas.height / h);
+        targetW = Math.max(1, Math.round(w * scale));
+        targetH = Math.max(1, Math.round(h * scale));
+        x = Math.floor((canvas.width - targetW) / 2);
+        y = Math.floor((canvas.height - targetH) / 2);
+
+        ctx.drawImage(spriteImage, 0, top, w, h, x, y, targetW, targetH);
+
+        return {
+            top: top,
+            w: w,
+            h: h,
+            drawW: targetW,
+            drawH: targetH
+        };
+    }
+
+    function selectThumb(component, list, li, spriteImage, rect) {
+        var selected = list.querySelectorAll(".images-picker-output-selected");
+        var i;
+
+        for (i = 0; i < selected.length; i += 1) {
+            selected[i].classList.remove("images-picker-output-selected");
+        }
+
+        li.classList.add("images-picker-output-selected");
+        setSelectedImage(component, {
+            spriteImage: spriteImage,
+            rect: rect
+        });
+    }
+
+    function setSelectedImage(component, selection) {
+        var canvas = component.previewCanvas;
+        var placeholder = component.previewPlaceholder;
+        var resolution = component.previewResolution;
+        var ctx;
+        var spriteImage;
+        var rect;
+        var scale;
+        var targetW;
+        var targetH;
+        var x;
+        var y;
+        var angleDeg;
+        var angleRad;
+
+        component.selectedImage = selection || null;
+        ctx = canvas.getContext("2d");
+
+        if (!selection || !ctx) {
+            canvas.style.display = "none";
+            placeholder.style.display = "block";
+            placeholder.textContent = "No image selected";
+            if (resolution) {
+                resolution.textContent = "-";
+            }
+            updateRealSizeLabel(component);
+            return;
+        }
+
+        spriteImage = selection.spriteImage;
+        rect = selection.rect || {};
+
+        if (!spriteImage || !rect.w || !rect.h) {
+            canvas.style.display = "none";
+            placeholder.style.display = "block";
+            placeholder.textContent = "No image selected";
+            if (resolution) {
+                resolution.textContent = "-";
+            }
+            updateRealSizeLabel(component);
+            return;
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        scale = Math.min(1, canvas.width / rect.w, canvas.height / rect.h);
+        targetW = Math.max(1, Math.round(rect.w * scale));
+        targetH = Math.max(1, Math.round(rect.h * scale));
+        x = Math.floor((canvas.width - targetW) / 2);
+        y = Math.floor((canvas.height - targetH) / 2);
+        angleDeg = normalizeImageAngle(component.imageAngle, DEFAULTS);
+        angleRad = angleDeg * Math.PI / 180;
+
+        if (angleDeg !== 0) {
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(angleRad);
+            ctx.drawImage(spriteImage, 0, rect.top, rect.w, rect.h, -targetW / 2, -targetH / 2, targetW, targetH);
+            ctx.restore();
+        } else {
+            ctx.drawImage(spriteImage, 0, rect.top, rect.w, rect.h, x, y, targetW, targetH);
+        }
+
+        placeholder.style.display = "none";
+        canvas.style.display = "block";
+        if (resolution) {
+            resolution.textContent = rect.w + "x" + rect.h + " px";
+        }
+        updateRealSizeLabel(component);
+    }
+
+    function toSlug(value) {
+        return String(value || "")
+            .normalize("NFKD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[\s-]+/g, "_")
+            .replace(/[^a-z0-9_]/g, "_")
+            .replace(/_+/g, "_")
+            .replace(/^_+|_+$/g, "") || "library";
+    }
+
+    function buildLibraryTxtUrlMap() {
+        var modules = import.meta.glob("../../../imgLibs/data/*.txt", {
+            eager: true,
+            import: "default",
+            query: "?url"
+        });
+        var map = {};
+
+        Object.keys(modules).forEach(function(modulePath) {
+            var fileName = modulePath.split("/").pop() || "";
+            var slug = fileName.slice(0, -4);
+
+            map[slug] = modules[modulePath];
+        });
+
+        return map;
+    }
+
+    function getContainer(containerId) {
+        var container = document.getElementById(containerId);
+
+        if (!container) {
+            throw new Error("ImagesPicker container not found: " + containerId);
+        }
+
+        return container;
+    }
+
+    function setBrushSize(component, config, size, skipCallback) {
+        var normalizedSize = normalizeBrushSize(size, config);
+
+        component.brushSize = normalizedSize;
+        component.sizeSlider.value = String(normalizedSize);
+        component.sizeValue.textContent = normalizedSize + "px";
+
+        if (!skipCallback && typeof config.onBrushSizeChange === "function") {
+            config.onBrushSizeChange(normalizedSize, component);
+        }
+    }
+
+    function setUseRealSize(component, config, value, skipCallback) {
+        component.useRealSize = !!value;
+        component.realSizeCheckbox.checked = component.useRealSize;
+
+        if (!skipCallback && typeof config.onUseRealSizeChange === "function") {
+            config.onUseRealSizeChange(component.useRealSize, component);
+        }
+    }
+
+    function setColorize(component, config, value, skipCallback) {
+        var nextColorize = !!value;
+        var nextTintKeepShading = nextColorize ? false : component.tintKeepShading;
+        var nextCrazy = nextColorize ? false : component.crazy;
+
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+    }
+
+    function setTintKeepShading(component, config, value, skipCallback) {
+        var nextTintKeepShading = !!value;
+        var nextColorize = nextTintKeepShading ? false : component.colorize;
+        var nextCrazy = nextTintKeepShading ? false : component.crazy;
+
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+    }
+
+    function setCrazy(component, config, value, skipCallback) {
+        var nextCrazy = !!value;
+        var nextColorize = nextCrazy ? false : component.colorize;
+        var nextTintKeepShading = nextCrazy ? false : component.tintKeepShading;
+
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+    }
+
+    function setColorModes(component, config, colorizeValue, tintKeepShadingValue, crazyValue, skipCallback) {
+        var nextColorize = !!colorizeValue;
+        var nextTintKeepShading = !!tintKeepShadingValue;
+        var nextCrazy = !!crazyValue;
+        var colorizeChanged = component.colorize !== nextColorize;
+        var tintChanged = component.tintKeepShading !== nextTintKeepShading;
+        var crazyChanged = component.crazy !== nextCrazy;
+        var isNone = !nextColorize && !nextTintKeepShading && !nextCrazy;
+
+        component.colorize = nextColorize;
+        component.tintKeepShading = nextTintKeepShading;
+        component.crazy = nextCrazy;
+        component.colorizeCheckbox.checked = component.colorize;
+        component.tintCheckbox.checked = component.tintKeepShading;
+        component.crazyCheckbox.checked = component.crazy;
+        component.noneRadio.checked = isNone;
+
+        if (!skipCallback && colorizeChanged && typeof config.onColorizeChange === "function") {
+            config.onColorizeChange(component.colorize, component);
+        }
+
+        if (!skipCallback && tintChanged && typeof config.onTintKeepShadingChange === "function") {
+            config.onTintKeepShadingChange(component.tintKeepShading, component);
+        }
+
+        if (!skipCallback && crazyChanged && typeof config.onCrazyChange === "function") {
+            config.onCrazyChange(component.crazy, component);
+        }
+    }
+
+    function setFrontColor(component, color) {
+        component.frontColor = normalizeFrontColor(color);
+        component.colorizeSwatch.style.backgroundColor = component.frontColor;
+    }
+
+    function setScaleSpeed(component, config, value, skipCallback) {
+        var normalizedSpeed = normalizeScaleSpeed(value, config);
+
+        component.scaleSpeed = normalizedSpeed;
+        component.scaleSpeedSlider.value = String(normalizedSpeed);
+        component.scaleSpeedValue.textContent = String(normalizedSpeed);
+
+        if (!skipCallback && typeof config.onScaleSpeedChange === "function") {
+            config.onScaleSpeedChange(normalizedSpeed, component);
+        }
+    }
+
+    function setImageAngle(component, config, value, skipCallback) {
+        var normalizedAngle = normalizeImageAngle(value, config);
+
+        component.imageAngle = normalizedAngle;
+        component.angleSlider.value = String(normalizedAngle);
+        component.angleValue.textContent = String(normalizedAngle);
+
+        if (component.selectedImage) {
+            setSelectedImage(component, component.selectedImage);
+        }
+
+        if (!skipCallback && typeof config.onImageAngleChange === "function") {
+            config.onImageAngleChange(normalizedAngle, component);
+        }
+    }
+
+    function updateRealSizeLabel(component) {
+        var selection = component.selectedImage;
+        var rect = selection && selection.rect ? selection.rect : null;
+        var width = rect && Number(rect.w || 0);
+        var height = rect && Number(rect.h || 0);
+        var text;
+
+        if (width > 0 && height > 0) {
+            text = "(" + width + "x" + height + "px)";
+        } else {
+            text = "(-)";
+        }
+
+        component.realSizeMetricText.textContent = text;
+    }
+
+    function notifyImageSelected(component, config, spriteImage, rect, meta, slug) {
+        var canvas;
+        var context;
+        var w;
+        var h;
+        var onImageSelected;
+
+        onImageSelected = component && component.onImageSelected;
+
+        if (typeof onImageSelected !== "function" || !spriteImage || !rect) {
+            return;
+        }
+
+        w = Math.max(1, parseInt(rect.w, 10) || 0);
+        h = Math.max(1, parseInt(rect.h, 10) || 0);
+        if (!w || !h) {
+            return;
+        }
+
+        canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        context = canvas.getContext("2d");
+        if (!context) {
+            return;
+        }
+
+        context.clearRect(0, 0, w, h);
+        context.drawImage(spriteImage, 0, rect.top, w, h, 0, 0, w, h);
+
+        onImageSelected({
+            dataUrl: canvas.toDataURL("image/png"),
+            width: w,
+            height: h,
+            size: component.brushSize,
+            angle: component.imageAngle,
+            useRealSize: component.useRealSize,
+            colorize: component.colorize,
+            tintKeepShading: component.tintKeepShading,
+            crazy: component.crazy,
+            library: slug,
+            order: meta && meta.order ? meta.order : 0
+        }, component);
+    }
+
+    function normalizeBrushSize(size, config) {
+        var numericSize = parseInt(size, 10);
+        var min = parseInt(config.minBrushSize, 10) || DEFAULTS.minBrushSize;
+        var max = parseInt(config.maxBrushSize, 10) || DEFAULTS.maxBrushSize;
+
+        if (isNaN(numericSize)) {
+            numericSize = DEFAULTS.brushSize;
+        }
+
+        return Math.max(min, Math.min(max, numericSize));
+    }
+
+    function normalizeScaleSpeed(speed, config) {
+        var numericSpeed = parseInt(speed, 10);
+        var min = parseInt(config.minScaleSpeed, 10) || DEFAULTS.minScaleSpeed;
+        var max = parseInt(config.maxScaleSpeed, 10) || DEFAULTS.maxScaleSpeed;
+
+        if (isNaN(numericSpeed)) {
+            numericSpeed = DEFAULTS.scaleSpeed;
+        }
+
+        return Math.max(min, Math.min(max, numericSpeed));
+    }
+
+    function normalizeImageAngle(angle, config) {
+        var numericAngle = parseInt(angle, 10);
+        var min = parseInt(config.minImageAngle, 10);
+        var max = parseInt(config.maxImageAngle, 10);
+
+        if (isNaN(min)) {
+            min = DEFAULTS.minImageAngle;
+        }
+
+        if (isNaN(max)) {
+            max = DEFAULTS.maxImageAngle;
+        }
+
+        if (isNaN(numericAngle)) {
+            numericAngle = DEFAULTS.imageAngle;
+        }
+
+        return Math.max(min, Math.min(max, numericAngle));
+    }
+
+    function normalizeFrontColor(color) {
+        var value = String(color || "").trim();
+
+        if (!value) {
+            return "#000000";
+        }
+
+        return value;
+    }
+
+    function extend(target, source) {
+        var key;
+
+        for (key in source) {
+            if (Object.prototype.hasOwnProperty.call(source, key)) {
+                target[key] = source[key];
+            }
+        }
+
+        return target;
+    }
+
+    global.ImagesPicker = ImagesPicker;
+    global.imagesPicker = ImagesPicker;
+
+}(window));

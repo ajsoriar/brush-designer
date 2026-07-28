@@ -311,6 +311,10 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             global.AppOpenWindows.openHarmonographWindow();
         }
 
+        if (mode === "IMAGES") {
+            global.AppOpenWindows.openImagesPickerWindow();
+        }
+
         if (mode === "STRAIGHT-LINE") {
             global.AppOpenWindows.openLinesDesignerWindow();
         }
@@ -828,6 +832,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                 openGlobalGoalsPicker: global.AppOpenWindows.openTheGlobalGoalsPickerWindow,
                 openRandomLinesDesigner: global.AppOpenWindows.openRandomLinesDesignerWindow,
                 openEmojiPicker: global.AppOpenWindows.openEmojiPickerWindow,
+                openImagesPicker: global.AppOpenWindows.openImagesPickerWindow,
                 openHarmonograph: global.AppOpenWindows.openHarmonographWindow,
                 openEyes: global.Eyes && global.Eyes.open,
                 openColorPicker: global.AppOpenWindows.openSimpleColorPickerWindow,

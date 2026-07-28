@@ -57,6 +57,7 @@
         STAR_GENERATOR: "STAR-GENERATOR",
         HARMONOGRAPH: "HARMONOGRAPH",
         EMOJI: "EMOJI",
+        IMAGES: "IMAGES",
         CROP_BOARD: "CROP-BOARD",
         TEXT: "TEXT",
         REMOVE: "REMOVE"
@@ -783,6 +784,28 @@
 
             startPainting(event);
         };
+        var adjustImageBrushSizeWithWheel = function(event) {
+            var delta;
+            var currentSize;
+            var step;
+
+            if (!event || !event.shiftKey || currentPaintToolMode !== PAINT_TOOL_MODES.IMAGES) {
+                return;
+            }
+
+            delta = Number(event.deltaY);
+            if (!isFinite(delta) || delta === 0) {
+                return;
+            }
+
+            if (global.AppOpenWindows && typeof global.AppOpenWindows.adjustCurrentImageBrushSize === "function") {
+                currentSize = Math.max(16, getCurrentImageBrushSize());
+                step = Math.max(4, Math.min(40, Math.round(currentSize * 0.08)));
+                event.preventDefault();
+                global.AppOpenWindows.adjustCurrentImageBrushSize(delta < 0 ? step : -step);
+                updateBrushHoverPreview(board, event);
+            }
+        };
         var continuePainting = function(event) {
             var isDocumentMove = event && event.currentTarget === document;
 
@@ -823,6 +846,7 @@
         var updatePreviewModifier = function(event) {
             var isPreviewModifier;
             var arrowDelta;
+            var keyboardResizeStep;
 
             if (isEscapeKey(event) && event.type === "keydown") {
                 event.preventDefault();
@@ -838,6 +862,21 @@
                     event.preventDefault();
                 }
 
+                return;
+            }
+
+            if (event && event.type === "keydown" &&
+                isImageBrushResizeKey(event) &&
+                currentPaintToolMode === PAINT_TOOL_MODES.IMAGES &&
+                !isEditableEventTarget(event.target) &&
+                !event.ctrlKey && !event.metaKey && !event.altKey) {
+                keyboardResizeStep = getProgressiveImageBrushResizeStep();
+                event.preventDefault();
+
+                if (global.AppOpenWindows && typeof global.AppOpenWindows.adjustCurrentImageBrushSize === "function") {
+                    global.AppOpenWindows.adjustCurrentImageBrushSize(isImageBrushGrowKey(event) ? keyboardResizeStep : -keyboardResizeStep);
+                    updateBrushHoverPreview(board, event);
+                }
                 return;
             }
 
@@ -1348,6 +1387,7 @@
                     supportsPointerEvents: supportsPointerEvents,
                     startPainting: startPainting,
                     startPaintingFromOutside: startPaintingFromOutside,
+                    adjustImageBrushSizeWithWheel: adjustImageBrushSizeWithWheel,
                     container: container,
                     continuePainting: continuePainting,
                     rememberHoverGuidePointer: rememberHoverGuidePointer,
@@ -1369,24 +1409,28 @@
             if (supportsPointerEvents) {
                 bindCanvasPaintHandlers(canvas, {
                     startPainting: startPainting,
+                    adjustImageBrushSizeWithWheel: adjustImageBrushSizeWithWheel,
                     continuePainting: continuePainting,
                     leaveCanvas: leaveCanvas,
                     rememberHoverGuidePointer: rememberHoverGuidePointer,
                     finishPolygonalSelectionFromEvent: finishPolygonalSelectionFromEvent
                 }, true, true);
                 container.addEventListener("pointerdown", startPaintingFromOutside);
+                container.addEventListener("wheel", adjustImageBrushSizeWithWheel);
                 document.addEventListener("pointermove", continuePainting, true);
                 document.addEventListener("pointerup", endPainting, true);
                 document.addEventListener("pointercancel", endPainting, true);
             } else {
                 bindCanvasPaintHandlers(canvas, {
                     startPainting: startPainting,
+                    adjustImageBrushSizeWithWheel: adjustImageBrushSizeWithWheel,
                     continuePainting: continuePainting,
                     leaveCanvas: leaveCanvas,
                     rememberHoverGuidePointer: rememberHoverGuidePointer,
                     finishPolygonalSelectionFromEvent: finishPolygonalSelectionFromEvent
                 }, false, true);
                 container.addEventListener("mousedown", startPaintingFromOutside);
+                container.addEventListener("wheel", adjustImageBrushSizeWithWheel);
                 document.addEventListener("mousemove", continuePainting, true);
                 document.addEventListener("mouseup", endPainting, true);
             }
@@ -2699,6 +2743,9 @@
         var point;
         var radius;
         var size;
+        var brush;
+        var image;
+        var dims;
 
         if (isSpacePanModeActive() || isSpacePanKey(event)) {
             clearBrushHoverPreview(board);
@@ -2735,6 +2782,17 @@
             return;
         }
 
+        if (currentPaintToolMode === PAINT_TOOL_MODES.IMAGES && global.PaintBoardTempLayer.showRectangle) {
+            brush = getCurrentImageBrush();
+            image = getImageBrushImage(brush);
+            dims = getImageBrushPreviewDimensions(brush, image);
+
+            if (dims) {
+                global.PaintBoardTempLayer.showRectangle(board.tempLayerElement, point, dims.width, dims.height);
+                return;
+            }
+        }
+
         radius = getCurrentHoverBrushSize(board) / 2;
         global.PaintBoardTempLayer.showCircle(board.tempLayerElement, point, radius);
     }
@@ -2752,6 +2810,7 @@
             toolMode === PAINT_TOOL_MODES.STAR_GENERATOR ||
             toolMode === PAINT_TOOL_MODES.HARMONOGRAPH ||
             toolMode === PAINT_TOOL_MODES.EMOJI ||
+            toolMode === PAINT_TOOL_MODES.IMAGES ||
             toolMode === PAINT_TOOL_MODES.RANDOM_LINES ||
             toolMode === PAINT_TOOL_MODES.PENCIL_TOOL ||
             toolMode === PAINT_TOOL_MODES.SQUARED_POINTS ||
@@ -2805,6 +2864,10 @@
 
         if (currentPaintToolMode === PAINT_TOOL_MODES.EMOJI) {
             return getCurrentEmojiBrushSize();
+        }
+
+        if (currentPaintToolMode === PAINT_TOOL_MODES.IMAGES) {
+            return getCurrentImageBrushSize();
         }
 
         if (!brush) {
@@ -3745,6 +3808,53 @@
             event.key === "ArrowUp" ||
             event.key === "ArrowDown"
         ));
+    }
+
+    function isImageBrushResizeKey(event) {
+        return !!(event && (isImageBrushGrowKey(event) || isImageBrushShrinkKey(event)));
+    }
+
+    function isImageBrushGrowKey(event) {
+        return !!(event && (
+            event.key === "+" ||
+            event.key === "=" ||
+            event.code === "NumpadAdd"
+        ));
+    }
+
+    function isImageBrushShrinkKey(event) {
+        return !!(event && (
+            event.key === "-" ||
+            event.code === "NumpadSubtract"
+        ));
+    }
+
+    function getProgressiveImageBrushResizeStep() {
+        var currentSize = Math.max(16, getCurrentImageBrushSize());
+        var speedFactor = getImageBrushResizeSpeedFactor();
+
+        return Math.max(4, Math.min(40, Math.round(currentSize * speedFactor)));
+    }
+
+    function getImageBrushResizeSpeedFactor() {
+        var speed = 2;
+        var factors = {
+            1: 0.035,
+            2: 0.05,
+            3: 0.065,
+            4: 0.08,
+            5: 0.1
+        };
+
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getCurrentImageBrushScaleSpeed === "function") {
+            speed = parseInt(global.AppOpenWindows.getCurrentImageBrushScaleSpeed(), 10);
+        }
+
+        if (!factors[speed]) {
+            speed = 2;
+        }
+
+        return factors[speed];
     }
 
     function getArrowKeyDelta(event) {
@@ -4817,6 +4927,12 @@
                 } else if (isPointInsideCanvas(board, point)) {
                     paintEmojiBrush(board, point.x, point.y);
                 }
+            } else if (currentPaintToolMode === PAINT_TOOL_MODES.IMAGES) {
+                if (board.lastPointerPosition) {
+                    paintImageBrushLine(board, board.lastPointerPosition, point);
+                } else if (isPointInsideCanvas(board, point)) {
+                    paintImageBrush(board, point.x, point.y);
+                }
             } else if (currentPaintToolMode === PAINT_TOOL_MODES.RANDOM_LINES) {
                 paintRandomLinesBrush(board, point.x, point.y);
             } else if (currentPaintToolMode === PAINT_TOOL_MODES.ROUND_POINTS ||
@@ -4863,6 +4979,7 @@
             currentPaintToolMode === PAINT_TOOL_MODES.STAR_GENERATOR ||
                 currentPaintToolMode === PAINT_TOOL_MODES.HARMONOGRAPH ||
             currentPaintToolMode === PAINT_TOOL_MODES.EMOJI ||
+            currentPaintToolMode === PAINT_TOOL_MODES.IMAGES ||
             currentPaintToolMode === PAINT_TOOL_MODES.RANDOM_LINES ||
             currentPaintToolMode === PAINT_TOOL_MODES.REMOVE;
     }
@@ -5891,6 +6008,22 @@
         }
     }
 
+    function paintImageBrushLine(board, fromPoint, toPoint) {
+        var size = getCurrentImageBrushSize();
+        var spacing = Math.max(1, Math.floor(size * 0.75));
+        var dx = toPoint.x - fromPoint.x;
+        var dy = toPoint.y - fromPoint.y;
+        var distance = Math.sqrt((dx * dx) + (dy * dy));
+        var steps = Math.max(1, Math.ceil(distance / spacing));
+        var i;
+        var t;
+
+        for (i = 0; i <= steps; i++) {
+            t = i / steps;
+            paintImageBrush(board, fromPoint.x + (dx * t), fromPoint.y + (dy * t));
+        }
+    }
+
     function paintEmojiBrush(board, x, y) {
         var brush = getCurrentEmojiBrush();
         var image = getEmojiBrushImage(brush);
@@ -5926,6 +6059,108 @@
         }
 
         return brush.image;
+    }
+
+    function paintImageBrush(board, x, y) {
+        var brush = getCurrentImageBrush();
+        var image = getImageBrushImage(brush);
+        var sourceImage = image;
+        var dims = getImageBrushRenderDimensions(brush, image);
+        var angle = normalizeImageBrushAngle(brush && brush.angle);
+        var angleRad = angle * Math.PI / 180;
+        var colorize = !!(brush && brush.colorize);
+        var tintKeepShading = !!(brush && brush.tintKeepShading);
+        var crazy = !!(brush && brush.crazy);
+        var paintColor = crazy ? (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) : getCurrentPaintColor(board);
+
+        if (image && image.complete && image.naturalWidth) {
+            if (tintKeepShading) {
+                sourceImage = getTintedBrushKeepShading(image, dims.sourceWidth, dims.sourceHeight, paintColor);
+            } else if (colorize) {
+                sourceImage = getTintedBrush(image, dims.sourceWidth, dims.sourceHeight, paintColor);
+            } else if (crazy) {
+                sourceImage = getTintedBrushKeepShading(image, dims.sourceWidth, dims.sourceHeight, paintColor);
+            }
+
+            if (angle !== 0) {
+                board.context.save();
+                board.context.translate(x, y);
+                board.context.rotate(angleRad);
+                board.context.drawImage(sourceImage, -dims.width / 2, -dims.height / 2, dims.width, dims.height);
+                board.context.restore();
+            } else {
+                board.context.drawImage(sourceImage, x - dims.width / 2, y - dims.height / 2, dims.width, dims.height);
+            }
+            return;
+        }
+
+        paintRoundPoint(board, x, y);
+    }
+
+    function getImageBrushImage(brush) {
+        if (!brush || !brush.dataUrl) {
+            return null;
+        }
+
+        if (!brush.image || brush.image.src !== brush.dataUrl) {
+            brush.image = new Image();
+            brush.image.src = brush.dataUrl;
+        }
+
+        return brush.image;
+    }
+
+    function normalizeImageBrushAngle(angle) {
+        var numericAngle = parseInt(angle, 10);
+
+        if (isNaN(numericAngle)) {
+            return 0;
+        }
+
+        return Math.max(0, Math.min(360, numericAngle));
+    }
+
+    function getImageBrushRenderDimensions(brush, image) {
+        var sourceWidth = Math.max(1, (image && (image.naturalWidth || image.width)) || (brush && brush.width) || 1);
+        var sourceHeight = Math.max(1, (image && (image.naturalHeight || image.height)) || (brush && brush.height) || sourceWidth);
+        var size = getCurrentImageBrushSize();
+        var useRealSize = !!(brush && brush.useRealSize);
+        var ratio = sourceWidth / Math.max(1, sourceHeight);
+        var width;
+        var height;
+
+        if (useRealSize) {
+            return {
+                width: sourceWidth,
+                height: sourceHeight,
+                sourceWidth: sourceWidth,
+                sourceHeight: sourceHeight
+            };
+        }
+
+        if (ratio >= 1) {
+            width = size;
+            height = Math.max(1, Math.round(size / ratio));
+        } else {
+            height = size;
+            width = Math.max(1, Math.round(size * ratio));
+        }
+
+        return {
+            width: width,
+            height: height,
+            sourceWidth: sourceWidth,
+            sourceHeight: sourceHeight
+        };
+    }
+
+    function getImageBrushPreviewDimensions(brush, image) {
+        var dims = getImageBrushRenderDimensions(brush, image);
+
+        return dims ? {
+            width: dims.width,
+            height: dims.height
+        } : null;
     }
 
     function getStarVertices(x, y, star) {
@@ -6451,6 +6686,41 @@
         context.fillStyle = color;
         context.fillRect(0, 0, width, height);
 
+        return canvas;
+    }
+
+    function getTintedBrushKeepShading(brush, width, height, color) {
+        var canvas = document.createElement("canvas");
+        var context;
+        var tint = getRgb(color);
+        var imageData;
+        var data;
+        var i;
+        var luminance;
+
+        if (!tint) {
+            return getTintedBrush(brush, width, height, color);
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        context = canvas.getContext("2d");
+        context.drawImage(brush, 0, 0, width, height);
+        imageData = context.getImageData(0, 0, width, height);
+        data = imageData.data;
+
+        for (i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) {
+                continue;
+            }
+
+            luminance = ((0.2126 * data[i]) + (0.7152 * data[i + 1]) + (0.0722 * data[i + 2])) / 255;
+            data[i] = Math.round(tint.r * luminance);
+            data[i + 1] = Math.round(tint.g * luminance);
+            data[i + 2] = Math.round(tint.b * luminance);
+        }
+
+        context.putImageData(imageData, 0, 0);
         return canvas;
     }
 
@@ -9439,6 +9709,34 @@
         return Math.max(16, Math.min(512, size));
     }
 
+    function getCurrentImageBrush() {
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getCurrentImageBrush === "function") {
+            return global.AppOpenWindows.getCurrentImageBrush();
+        }
+
+        return {
+            dataUrl: null,
+            width: 0,
+            height: 0,
+            size: 128,
+            image: null
+        };
+    }
+
+    function getCurrentImageBrushSize() {
+        var brush = getCurrentImageBrush();
+        if (brush && brush.useRealSize) {
+            return Math.max(1, Math.max(parseInt(brush.width, 10) || 0, parseInt(brush.height, 10) || 0, 1));
+        }
+        var size = brush ? parseInt(brush.size, 10) : 128;
+
+        if (isNaN(size)) {
+            size = 128;
+        }
+
+        return Math.max(16, Math.min(512, size));
+    }
+
     function getCurrentHarmonographVisibleBrushSize(board) {
         var brush = getCurrentHarmonographBrush();
         var bounds = brush ? getCanvasVisibleBounds(brush) : null;
@@ -9755,6 +10053,7 @@
             );
             if (paintHandlers.container) {
                 paintHandlers.container.removeEventListener("pointerdown", paintHandlers.startPaintingFromOutside);
+                paintHandlers.container.removeEventListener("wheel", paintHandlers.adjustImageBrushSizeWithWheel);
             }
             document.removeEventListener("pointermove", paintHandlers.continuePainting, true);
             document.removeEventListener("pointerup", paintHandlers.endPainting, true);
@@ -9768,6 +10067,7 @@
             );
             if (paintHandlers.container) {
                 paintHandlers.container.removeEventListener("mousedown", paintHandlers.startPaintingFromOutside);
+                paintHandlers.container.removeEventListener("wheel", paintHandlers.adjustImageBrushSizeWithWheel);
             }
             document.removeEventListener("mousemove", paintHandlers.continuePainting, true);
             document.removeEventListener("mouseup", paintHandlers.endPainting, true);
