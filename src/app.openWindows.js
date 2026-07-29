@@ -528,6 +528,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         paintBoard.rules = rules;
         rules.setBoardElement(paintBoard.element);
         paintBoard.window = paintBoardWindow;
+        paintBoardWindow.element._paintBoard = paintBoard;
         paintBoardWindow.baseTitle = paintBoardWindow.title;
         setActivePaintBoard(paintBoard);
         initPaintBoardToolbar(paintBoard);

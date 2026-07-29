@@ -1096,6 +1096,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }, true);
 
         document.addEventListener("drop", function(event) {
+            var targetBoard;
             var file;
 
             if (!isFileDragEvent(event)) {
@@ -1108,7 +1109,14 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             }
 
             event.preventDefault();
+            targetBoard = getPaintBoardFromDropTarget(event.target);
             file = getFirstDroppedImageFile(event);
+
+            if (targetBoard && file) {
+                pasteImageFileAsNewLayer(targetBoard, file);
+                return;
+            }
+
             if (file) {
                 loadImageFile(file);
             }
@@ -1140,6 +1148,21 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     function isDropInsideImagesPicker(target) {
         return !!(target && typeof target.closest === "function" && target.closest(".images-picker"));
+    }
+
+    function getPaintBoardFromDropTarget(target) {
+        var windowElement;
+
+        if (!target || typeof target.closest !== "function") {
+            return null;
+        }
+
+        windowElement = target.closest(".wm-window-paint-board");
+        if (!windowElement) {
+            return null;
+        }
+
+        return windowElement._paintBoard || null;
     }
 
     function getFirstDroppedImageFile(event) {
@@ -1225,13 +1248,79 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     function pasteAsNewLayer() {
         var targetBoard = global.AppOpenWindows.getActivePaintBoard();
+
+        pasteToNewLayer(targetBoard, function(board, options) {
+            return global.AppClipboard.pasteImageFromClipboard(board, options);
+        });
+    }
+
+    function pasteImageFileAsNewLayer(targetBoard, file) {
+        var objectUrl;
+        var image;
+
+        if (!targetBoard || !file) {
+            return;
+        }
+
+        objectUrl = URL.createObjectURL(file);
+        image = new Image();
+
+        image.onload = function() {
+            URL.revokeObjectURL(objectUrl);
+            pasteToNewLayer(targetBoard, function(board, options) {
+                return Promise.resolve(pasteImageElementOnBoard(board, image, options));
+            });
+        };
+
+        image.onerror = function() {
+            URL.revokeObjectURL(objectUrl);
+            showNotify("Unable to open image");
+        };
+
+        image.src = objectUrl;
+    }
+
+    function pasteImageElementOnBoard(board, image, options) {
+        if (!board || !image) {
+            return false;
+        }
+
+        if (options &&
+            typeof options.beforePaste === "function" &&
+            options.beforePaste(board, image) === false) {
+            return false;
+        }
+
+        if (board.hasSelection && board.hasSelection() && board.clearSelection) {
+            board.clearSelection();
+        }
+
+        if (board.floatingPaste && board.commitFloatingPaste) {
+            board.commitFloatingPaste();
+        }
+
+        if (board.startFloatingPaste) {
+            board.startFloatingPaste(image, options && options.floatingPasteMetadata);
+            return true;
+        }
+
+        if (board.drawImage) {
+            board.drawImage(image, 0, 0);
+            return true;
+        }
+
+        return false;
+    }
+
+    function pasteToNewLayer(targetBoard, pasteOperation) {
         var previousActiveLayerId;
         var previousSelectedLayerIds;
         var newLayer;
 
         if (!targetBoard ||
             !targetBoard.addLayer ||
-            !targetBoard.setActiveLayer) {
+            !targetBoard.setActiveLayer ||
+            typeof pasteOperation !== "function") {
             return;
         }
 
@@ -1247,7 +1336,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
 
         refreshLayersPanel(targetBoard);
-        global.AppClipboard.pasteImageFromClipboard(targetBoard, {
+        pasteOperation(targetBoard, {
             floatingPasteMetadata: {
                 createdLayerId: newLayer.id,
                 previousActiveLayerId: previousActiveLayerId,
