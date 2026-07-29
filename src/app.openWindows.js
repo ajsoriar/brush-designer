@@ -2570,10 +2570,14 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         if (enabled) {
-            if (typeof api.applySetup === "function") {
-                api.applySetup("random-lines-crazy");
+            if (typeof api.selectCrazyPreset === "function") {
+                api.selectCrazyPreset();
+            } else {
+                if (typeof api.applySetup === "function") {
+                    api.applySetup("random-lines-crazy");
+                }
+                selectSimpleColorPickerFirstColumnCenterColor();
             }
-            selectSimpleColorPickerFirstColumnCenterColor();
             return;
         }
 

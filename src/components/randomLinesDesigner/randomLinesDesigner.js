@@ -412,10 +412,14 @@
         this.syncedCrazyOptionsColorMode = this.state.colorMode;
 
         if (this.state.colorMode === "crazy") {
-            if (typeof api.applySetup === "function") {
-                api.applySetup("random-lines-crazy");
+            if (typeof api.selectCrazyPreset === "function") {
+                api.selectCrazyPreset();
+            } else {
+                if (typeof api.applySetup === "function") {
+                    api.applySetup("random-lines-crazy");
+                }
+                selectSimpleColorPickerFirstColumnCenterColor();
             }
-            selectSimpleColorPickerFirstColumnCenterColor();
             return;
         }
 

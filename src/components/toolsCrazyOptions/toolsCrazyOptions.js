@@ -10,6 +10,7 @@
         algorithm: "random",
         jump: false,
         loop: false,
+        onPreset: null,
         onChange: null
     };
     var ALGORITHMS = [
@@ -33,6 +34,7 @@
         var legend = document.createElement("legend");
         var grid = document.createElement("div");
         var toggleButton = document.createElement("button");
+        var presetButton = document.createElement("button");
         var algorithmStack = document.createElement("div");
         var optionStack = document.createElement("div");
         var algorithmInputs = {};
@@ -51,6 +53,9 @@
         toggleButton.type = "button";
         toggleButton.className = "tools-crazy-options-toggle";
         toggleButton.textContent = "Rainbow Crazy Mode";
+        presetButton.type = "button";
+        presetButton.className = "tools-crazy-options-preset";
+        presetButton.textContent = "Preset";
         algorithmStack.className = "tools-crazy-options-stack";
         optionStack.className = "tools-crazy-options-stack";
         buildAlgorithmRadios(algorithmStack, algorithmInputs, componentId);
@@ -58,6 +63,7 @@
         grid.appendChild(toggleButton);
         grid.appendChild(algorithmStack);
         grid.appendChild(optionStack);
+        optionStack.appendChild(presetButton);
         element.appendChild(legend);
         element.appendChild(grid);
         container.appendChild(element);
@@ -79,6 +85,9 @@
             },
             setOptions: function(nextOptions) {
                 setOptions(nextOptions);
+            },
+            selectCrazyPreset: function() {
+                return selectCrazyPreset();
             },
             applySetup: function(setup) {
                 return applySetup(setup);
@@ -102,6 +111,9 @@
                 active: !readOptions().active
             });
             notifyChange();
+        });
+        presetButton.addEventListener("click", function() {
+            selectCrazyPreset();
         });
         bindAlgorithmRadios(algorithmInputs, function() {
             syncDependentInputs();
@@ -168,6 +180,16 @@
                 event.initCustomEvent("tools-crazy-options-change", false, false, value);
             }
             global.dispatchEvent(event);
+        }
+
+        function selectCrazyPreset() {
+            applySetup("random-lines-crazy");
+
+            if (typeof config.onPreset === "function") {
+                config.onPreset(readOptions(), component);
+            }
+
+            return readOptions();
         }
 
         function applySetup(setup) {

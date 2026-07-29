@@ -562,6 +562,9 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             algorithm: global.App.memory.rainbowCrazyAlgorithm,
             jump: global.App.memory.rainbowCrazyJump,
             loop: global.App.memory.rainbowCrazyLoop,
+            onPreset: function() {
+                applyCrazyPresetAcrossTools();
+            },
             onChange: function(options) {
                 global.App.memory.rainbowCrazyMode = options.active;
                 global.App.memory.rainbowCrazyAlgorithm = options.algorithm;
@@ -571,6 +574,43 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             }
         });
         global.ToolsCrazyOptionsApi = toolsCrazyOptionsComponent;
+    }
+
+    function applyCrazyPresetAcrossTools() {
+        var imageBrush;
+        var randomLinesBrush;
+        var randomLinesDesigner;
+        var simpleColorPickerApi;
+
+        if (global.AppOpenWindows &&
+                typeof global.AppOpenWindows.getCurrentImageBrush === "function" &&
+                typeof global.AppOpenWindows.setCurrentImageBrush === "function") {
+            imageBrush = global.AppOpenWindows.getCurrentImageBrush() || {};
+            global.AppOpenWindows.setCurrentImageBrush(Object.assign({}, imageBrush, {
+                colorize: false,
+                tintKeepShading: false,
+                crazy: true
+            }));
+        }
+
+        simpleColorPickerApi = global.AppOpenWindows && global.AppOpenWindows.getSimpleColorPickerApi ?
+            global.AppOpenWindows.getSimpleColorPickerApi() :
+            null;
+        if (simpleColorPickerApi && typeof simpleColorPickerApi.selectFirstColumnCenterColor === "function") {
+            simpleColorPickerApi.selectFirstColumnCenterColor();
+        }
+
+        randomLinesBrush = Object.assign({}, global.App.memory.currentRandomLinesBrush || {});
+        randomLinesBrush.colorMode = "crazy";
+        global.App.memory.currentRandomLinesBrush = randomLinesBrush;
+
+        randomLinesDesigner = global.RandomLinesDesignerApi && global.RandomLinesDesignerApi.getInstance ?
+            global.RandomLinesDesignerApi.getInstance() :
+            null;
+        if (randomLinesDesigner && typeof randomLinesDesigner.setBrush === "function") {
+            randomLinesDesigner.syncedCrazyOptionsColorMode = "crazy";
+            randomLinesDesigner.setBrush({ colorMode: "crazy" });
+        }
     }
 
     function syncRandomLinesColorModeFromCrazyOptions(options) {
