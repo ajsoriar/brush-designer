@@ -4,6 +4,7 @@
 
     var libraryTxtUrlMap = buildLibraryTxtUrlMap();
     var DEFAULT_LIBRARY_ID = "DEFAULT";
+    var PREVIEW_ASSET_MIME = "application/x-images-picker-preview-asset";
 
     var DEFAULTS = {
         id: null,
@@ -275,6 +276,7 @@
 
         preview.className = "images-picker-preview";
         preview.style.width = "100%";
+        preview.draggable = false;
         previewPlaceholder.className = "images-picker-preview-placeholder";
         previewPlaceholder.textContent = "No image selected";
         previewPlaceholder.style.fontSize = Math.max(14, Math.min(20, Math.round(config.previewSize / 8))) + "px";
@@ -541,6 +543,8 @@
         container.appendChild(element);
 
         refreshLayout(component, config);
+
+        bindPreviewAssetDrag(component, config);
 
         bindLibraryFileDrop(component, config, element, bodyPlaceholder.id);
 
@@ -853,7 +857,7 @@
 
                         storeTabLibraryData(component, tabId, parsed, slug);
                         panel.innerHTML = "";
-                        list = buildThumbList(component, config, parsed, slug);
+                        list = buildThumbList(component, config, parsed, slug, tabId);
                         panel.appendChild(list);
 
                         if (!parsed.images || !parsed.images.length) {
@@ -1271,7 +1275,7 @@
         storeTabLibraryData(component, tabId, parsed, slug);
         panel.innerHTML = "";
         panel.className = "tabs-panel images-picker-library-panel" + (wasActive ? " is-active" : "");
-        panel.appendChild(buildThumbList(component, config, parsed, slug));
+        panel.appendChild(buildThumbList(component, config, parsed, slug, tabId));
 
         if (!parsed.images || !parsed.images.length) {
             status = document.createElement("div");
@@ -1313,12 +1317,56 @@
         });
     }
 
-    function buildThumbList(component, config, parsed, slug) {
+    function buildThumbList(component, config, parsed, slug, tabId) {
         var list = document.createElement("ol");
         var currentTop = 0;
 
         list.id = component.id + "-default-outputs-" + slug;
         list.className = "images-picker-outputs-list images-picker-default-outputs";
+
+        list.addEventListener("dragover", function(event) {
+            if (!isPreviewAssetDrag(event)) {
+                return;
+            }
+
+            event.preventDefault();
+            list.classList.add("is-preview-drop-target");
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "copy";
+            }
+        });
+
+        list.addEventListener("dragleave", function(event) {
+            if (!list.contains(event.relatedTarget)) {
+                list.classList.remove("is-preview-drop-target");
+            }
+        });
+
+        list.addEventListener("drop", function(event) {
+            var payload;
+            var panel;
+
+            if (!isPreviewAssetDrag(event)) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+            list.classList.remove("is-preview-drop-target");
+
+            payload = readPreviewAssetPayload(event);
+            if (!payload || !payload.dataUrl) {
+                notifyMessage("Unable to read preview asset.", "error");
+                return;
+            }
+
+            panel = list.closest(".images-picker-library-panel");
+            if (!panel) {
+                return;
+            }
+
+            addPreviewAssetToLibrary(component, config, panel, parsed, slug, tabId, payload);
+        });
 
         (parsed.images || []).forEach(function(meta, index) {
             var li = document.createElement("li");
@@ -1450,6 +1498,7 @@
         var rotationDiameter;
 
         component.selectedImage = selection || null;
+        syncPreviewDragState(component);
         ctx = canvas.getContext("2d");
 
         if (!selection || !ctx) {
@@ -1503,6 +1552,167 @@
             resolution.textContent = rect.w + "x" + rect.h + " px";
         }
         updateRealSizeLabel(component);
+    }
+
+    function bindPreviewAssetDrag(component, config) {
+        var preview = component && component.previewElement;
+
+        if (!preview) {
+            return;
+        }
+
+        preview.addEventListener("dragstart", function(event) {
+            var payload = buildPreviewAssetPayload(component, config);
+
+            if (!payload || !event.dataTransfer) {
+                event.preventDefault();
+                return;
+            }
+
+            event.dataTransfer.effectAllowed = "copy";
+            event.dataTransfer.setData(PREVIEW_ASSET_MIME, JSON.stringify(payload));
+            event.dataTransfer.setData("text/plain", "Images Picker Preview Asset");
+            preview.classList.add("is-drag-source");
+
+            if (component.previewCanvas) {
+                event.dataTransfer.setDragImage(component.previewCanvas, 24, 24);
+            }
+        });
+
+        preview.addEventListener("dragend", function() {
+            preview.classList.remove("is-drag-source");
+        });
+
+        syncPreviewDragState(component);
+    }
+
+    function syncPreviewDragState(component) {
+        var preview = component && component.previewElement;
+        var selected = component && component.selectedImage;
+        var rect = selected && selected.rect ? selected.rect : null;
+        var canDrag = !!(preview && selected && selected.spriteImage && rect && rect.w && rect.h);
+
+        if (!preview) {
+            return;
+        }
+
+        preview.draggable = canDrag;
+        preview.classList.toggle("is-draggable", canDrag);
+    }
+
+    function buildPreviewAssetPayload(component, config) {
+        var selection = component && component.selectedImage;
+        var spriteImage;
+        var rect;
+        var canvas;
+        var context;
+        var width;
+        var height;
+
+        if (!selection || !selection.spriteImage || !selection.rect) {
+            return null;
+        }
+
+        spriteImage = selection.spriteImage;
+        rect = selection.rect;
+        width = Math.max(1, parseInt(rect.w, 10) || 0);
+        height = Math.max(1, parseInt(rect.h, 10) || 0);
+
+        if (!width || !height) {
+            return null;
+        }
+
+        canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        context = canvas.getContext("2d");
+
+        if (!context) {
+            return null;
+        }
+
+        context.clearRect(0, 0, width, height);
+        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, width, height);
+
+        return {
+            dataUrl: canvas.toDataURL("image/png"),
+            width: width,
+            height: height,
+            name: "Preview " + width + "x" + height
+        };
+    }
+
+    function isPreviewAssetDrag(event) {
+        var dataTransfer = event && event.dataTransfer;
+        var types;
+        var index;
+
+        if (!dataTransfer) {
+            return false;
+        }
+
+        types = dataTransfer.types || [];
+        for (index = 0; index < types.length; index += 1) {
+            if (types[index] === PREVIEW_ASSET_MIME) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    function readPreviewAssetPayload(event) {
+        var dataTransfer = event && event.dataTransfer;
+        var raw;
+
+        if (!dataTransfer) {
+            return null;
+        }
+
+        raw = dataTransfer.getData(PREVIEW_ASSET_MIME);
+        if (!raw) {
+            return null;
+        }
+
+        try {
+            return JSON.parse(raw);
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function addPreviewAssetToLibrary(component, config, panel, parsed, slug, tabId, payload) {
+        var image;
+        var nextOrder;
+
+        if (!parsed) {
+            return;
+        }
+
+        if (!Array.isArray(parsed.images)) {
+            parsed.images = [];
+        }
+
+        image = new Image();
+        image.onload = function() {
+            nextOrder = parsed.images.length + 1;
+
+            parsed.images.push({
+                order: nextOrder,
+                w: image.naturalWidth || payload.width,
+                h: image.naturalHeight || payload.height,
+                top: 0,
+                imageElement: image,
+                name: payload.name || ("Image " + nextOrder)
+            });
+
+            renderParsedLibraryPanel(component, config, panel, parsed, slug || DEFAULT_LIBRARY_ID, tabId);
+            notifyMessage("Preview added to library", "success");
+        };
+        image.onerror = function() {
+            notifyMessage("Unable to add preview asset.", "error");
+        };
+        image.src = payload.dataUrl;
     }
 
     function toSlug(value) {

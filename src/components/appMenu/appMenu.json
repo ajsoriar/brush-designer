@@ -59,7 +59,7 @@
         { "type": "separator" },
         { "label": "Fill Selection", "action": "fillSelectionWithFrontColor", "enabled": false },
         { "label": "Reverse Selection", "action": "reverseSelection", "enabled": false },
-        { "label": "Use Selection as a New Asset in Images Picker", "action": "useSelectionAsNewImagePickerAsset", "enabled": false }
+        { "label": "Add Selection as a New Asset in Images Picker", "action": "useSelectionAsNewImagePickerAsset", "enabled": false }
       ]
     },
     {
