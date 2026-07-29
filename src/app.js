@@ -119,6 +119,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     $(document).ready(function() {
         console.log("jQuery document ready!");
+        setupGlobalFileDropOpenImage();
         initUndoToolbarIconComponent();
         initSvgExporterToolbarIconComponent();
         initAppMenuComponent();
@@ -1075,6 +1076,104 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             }
         });
         input.click();
+    }
+
+    function setupGlobalFileDropOpenImage() {
+        document.addEventListener("dragover", function(event) {
+            if (!isFileDragEvent(event)) {
+                return;
+            }
+
+            if (isDropInsideImagesPicker(event.target)) {
+                event.preventDefault();
+                return;
+            }
+
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "copy";
+            }
+        }, true);
+
+        document.addEventListener("drop", function(event) {
+            var file;
+
+            if (!isFileDragEvent(event)) {
+                return;
+            }
+
+            if (isDropInsideImagesPicker(event.target)) {
+                event.preventDefault();
+                return;
+            }
+
+            event.preventDefault();
+            file = getFirstDroppedImageFile(event);
+            if (file) {
+                loadImageFile(file);
+            }
+        }, true);
+    }
+
+    function isFileDragEvent(event) {
+        var dataTransfer = event && event.dataTransfer;
+        var types;
+        var index;
+
+        if (!dataTransfer) {
+            return false;
+        }
+
+        if (dataTransfer.files && dataTransfer.files.length) {
+            return true;
+        }
+
+        types = dataTransfer.types || [];
+        for (index = 0; index < types.length; index += 1) {
+            if (types[index] === "Files") {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    function isDropInsideImagesPicker(target) {
+        return !!(target && typeof target.closest === "function" && target.closest(".images-picker"));
+    }
+
+    function getFirstDroppedImageFile(event) {
+        var files = event && event.dataTransfer && event.dataTransfer.files;
+        var index;
+        var file;
+
+        if (!files || !files.length) {
+            return null;
+        }
+
+        for (index = 0; index < files.length; index += 1) {
+            file = files[index];
+            if (isImageFile(file)) {
+                return file;
+            }
+        }
+
+        return null;
+    }
+
+    function isImageFile(file) {
+        var name;
+
+        if (!file) {
+            return false;
+        }
+
+        if (file.type && /^image\//i.test(file.type)) {
+            return true;
+        }
+
+        name = file.name || "";
+        return /\.(png|jpe?g|gif|bmp|webp|svg|ico|tiff?)$/i.test(name);
     }
 
     function loadImageFile(file) {
