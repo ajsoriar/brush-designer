@@ -91,7 +91,7 @@
 		var config = buttonConfig || {};
 		var buttonId = config.id || ("tools-bar-icon-btn-" + Date.now() + "-" + Math.round(Math.random() * 9999));
 		var button = document.createElement("button");
-		var image;
+		var labelSpan;
 
 		button.type = "button";
 		button.id = buttonId;
@@ -100,13 +100,23 @@
 		button.disabled = !!config.disabled;
 		button.setAttribute("aria-label", config.ariaLabel || config.title || "Toolbar action");
 
-		if (config.imageSrc) {
+		if (config.useDefaultSprite) {
+			button.className += " tools-bar-icon-btn--sprite";
+			button.style.backgroundImage = "url('" + config.spriteSrc + "')";
+		} else if (config.imageSrc) {
 			button.style.backgroundImage = "url('" + config.imageSrc + "')";
 			button.style.backgroundRepeat = "no-repeat";
 			button.style.backgroundPosition = "center";
 			button.style.backgroundSize = "64px 64px";
-		} else {
-			button.textContent = config.text || "?";
+		}
+
+		if (config.text) {
+			labelSpan = document.createElement("span");
+			labelSpan.className = "tools-bar-icon-btn-label";
+			labelSpan.textContent = config.text;
+			button.appendChild(labelSpan);
+		} else if (!config.imageSrc && !config.useDefaultSprite) {
+			button.textContent = "?";
 		}
 
 		button.addEventListener("click", function(event) {

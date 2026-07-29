@@ -74,6 +74,10 @@ body {
 
 }
 
-#svg-exporter-toolbar-icon-container {
+#fullscreen-toolbar-icon-container {
     margin-left: auto;
+}
+
+#svg-exporter-toolbar-icon-container {
+    margin-left: 0;
 }

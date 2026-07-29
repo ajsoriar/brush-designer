@@ -35,3 +35,36 @@
     pointer-events: none;
     width: 64px;
 }
+
+.tools-bar-icon-btn--sprite {
+    background-repeat: no-repeat;
+    background-position: 0 0;
+    background-size: 128px 128px;
+    background-color: transparent;
+    border: 0 !important;
+    border-radius: 0 !important;
+}
+
+.tools-bar-icon-btn--sprite:hover:not(:disabled) {
+    background-color: transparent;
+    background-position: 0 -64px;
+}
+
+.tools-bar-icon-btn--sprite:active:not(:disabled) {
+    background-color: transparent;
+    background-position: -64px -64px;
+}
+
+.tools-bar-icon-btn-label {
+    color: #ffffff;
+    font-family: Arial, sans-serif;
+    font-size: 10px;
+    font-weight: bold;
+    line-height: 1.25;
+    max-width: 52px;
+    overflow-wrap: break-word;
+    pointer-events: none;
+    text-align: center;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    word-break: break-word;
+}

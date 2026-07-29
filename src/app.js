@@ -1,5 +1,6 @@
 import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 import undoIconUrl from "./images/undo-icon.png";
+import fullscreenSpriteUrl from "./components/toolsBarIcon/tools-bar-button.png";
 import layoutsIndex from "./layouts/layouts.json";
 
 const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
@@ -116,12 +117,14 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     var activeLayoutButton = null;
     var undoToolbarIconComponent = null;
     var svgExporterToolbarIconComponent = null;
+    var fullscreenToolbarIconComponent = null;
 
     $(document).ready(function() {
         console.log("jQuery document ready!");
         setupGlobalFileDropOpenImage();
         initUndoToolbarIconComponent();
         initSvgExporterToolbarIconComponent();
+        initFullscreenToolbarIconComponent();
         initAppMenuComponent();
         initForegroundBackgroundColorsComponent();
         global.AppOpenWindows.openBrushEditorOutputsWindow();
@@ -780,6 +783,41 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         });
 
         global.UndoToolbarIconApi = undoToolbarIconComponent;
+    }
+
+    function toggleFullScreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(function(error) {
+                console.log("Fullscreen request failed:", error);
+            });
+        } else {
+            document.exitFullscreen();
+        }
+    }
+
+    function initFullscreenToolbarIconComponent() {
+        if (!global.ToolsBarIcon) {
+            return;
+        }
+
+        fullscreenToolbarIconComponent = global.ToolsBarIcon({
+            id: "fullscreen-toolbar-icon",
+            containerId: "fullscreen-toolbar-icon-container",
+            buttons: [
+                {
+                    id: "fullscreen-toolbar-button",
+                    title: "Toggle Full Screen (F11)",
+                    useDefaultSprite: true,
+                    spriteSrc: fullscreenSpriteUrl,
+                    text: "FULL SCREEN",
+                    onClick: function() {
+                        toggleFullScreen();
+                    }
+                }
+            ]
+        });
+
+        global.FullscreenToolbarIconApi = fullscreenToolbarIconComponent;
     }
 
     function initAppMenuComponent() {
@@ -1724,6 +1762,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.addEventListener("keydown", function(event) {
         var isDeleteKey;
         var isUndoShortcut;
+        var isPasteShortcut;
 
         if (isEditableTarget(event.target)) {
             return;
@@ -1738,6 +1777,16 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             if (deleteActiveSelection()) {
                 event.preventDefault();
             }
+            return;
+        }
+
+        isPasteShortcut = (event.ctrlKey || event.metaKey) &&
+            !event.altKey &&
+            String(event.key || "").toLowerCase() === "v";
+
+        if (isPasteShortcut) {
+            event.preventDefault();
+            pasteFromClipboard();
             return;
         }
 
