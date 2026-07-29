@@ -907,6 +907,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                 unselect: unselect,
                 fillSelectionWithFrontColor: fillSelectionWithFrontColor,
                 reverseSelection: reverseSelection,
+                useSelectionAsNewImagePickerAsset: useSelectionAsNewImagePickerAsset,
                 flattenImage: global.AppOpenWindows.flattenImage,
                 mergeSelectedLayers: global.AppOpenWindows.mergeSelectedLayers,
                 openBrushDesigner: global.AppOpenWindows.openBrushDesignerInWindow,
@@ -1724,7 +1725,70 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             appMenuComponent.setItemEnabled("fillSelectionWithFrontColor", hasSelection);
             appMenuComponent.setItemEnabled("reverseSelection", hasSelection);
             appMenuComponent.setItemEnabled("cropToSelection", hasSelection);
+            appMenuComponent.setItemEnabled("useSelectionAsNewImagePickerAsset", hasSelection);
         }
+    }
+
+    function useSelectionAsNewImagePickerAsset() {
+        var targetBoard = global.AppOpenWindows.getActivePaintBoard();
+        var selectionCanvas;
+        var dataUrl;
+        var currentBrush;
+        var nextBrush;
+        var picker;
+        var spriteImage;
+
+        if (!targetBoard ||
+                typeof targetBoard.hasSelection !== "function" ||
+                !targetBoard.hasSelection() ||
+                typeof targetBoard.getClipboardCanvas !== "function") {
+            return false;
+        }
+
+        selectionCanvas = targetBoard.getClipboardCanvas();
+        if (!selectionCanvas || !selectionCanvas.width || !selectionCanvas.height) {
+            return false;
+        }
+
+        dataUrl = selectionCanvas.toDataURL("image/png");
+        currentBrush = global.AppOpenWindows.getCurrentImageBrush ? global.AppOpenWindows.getCurrentImageBrush() : {};
+        nextBrush = Object.assign({}, currentBrush || {}, {
+            dataUrl: dataUrl,
+            width: selectionCanvas.width,
+            height: selectionCanvas.height,
+            useRealSize: true
+        });
+
+        if (typeof global.AppOpenWindows.setCurrentImageBrush === "function") {
+            global.AppOpenWindows.setCurrentImageBrush(nextBrush);
+        }
+
+        if (global.PaintTools && typeof global.PaintTools.use === "function") {
+            global.PaintTools.use("IMAGES");
+        }
+
+        picker = global.AppOpenWindows.openImagesPickerWindow ? global.AppOpenWindows.openImagesPickerWindow() : null;
+        if (picker && typeof picker.setSelectedImage === "function") {
+            spriteImage = new Image();
+            spriteImage.onload = function() {
+                picker.setSelectedImage({
+                    spriteImage: spriteImage,
+                    rect: {
+                        top: 0,
+                        w: selectionCanvas.width,
+                        h: selectionCanvas.height
+                    },
+                    meta: {
+                        order: 0
+                    },
+                    slug: "selection"
+                });
+            };
+            spriteImage.src = dataUrl;
+        }
+
+        showNotify("Selection added to Images Picker");
+        return true;
     }
 
     function cropToSelection() {
