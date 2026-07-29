@@ -55,6 +55,14 @@
     background-position: -64px -64px;
 }
 
+.tools-bar-icon-btn--sprite.tools-bar-icon-btn--toggled {
+    background-position: -64px -64px;
+}
+
+.tools-bar-icon-btn--sprite.tools-bar-icon-btn--toggled:hover:not(:disabled) {
+    background-position: -64px -64px;
+}
+
 .tools-bar-icon-btn-label {
     color: #ffffff;
     font-family: Arial, sans-serif;

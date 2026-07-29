@@ -810,11 +810,18 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                     useDefaultSprite: true,
                     spriteSrc: fullscreenSpriteUrl,
                     text: "FULL SCREEN",
+                    toggle: true,
                     onClick: function() {
                         toggleFullScreen();
                     }
                 }
             ]
+        });
+
+        document.addEventListener("fullscreenchange", function() {
+            if (fullscreenToolbarIconComponent && fullscreenToolbarIconComponent.setToggled) {
+                fullscreenToolbarIconComponent.setToggled("fullscreen-toolbar-button", !!document.fullscreenElement);
+            }
         });
 
         global.FullscreenToolbarIconApi = fullscreenToolbarIconComponent;

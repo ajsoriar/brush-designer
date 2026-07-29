@@ -73,6 +73,16 @@
 			addButton: function(buttonConfig) {
 				return createButton(buttonConfig, element, buttonsById);
 			},
+			setToggled: function(buttonId, toggled) {
+				var button = buttonsById[buttonId];
+
+				if (!button) {
+					return false;
+				}
+
+				setButtonToggled(button, !!toggled);
+				return true;
+			},
 			destroy: function() {
 				if (element.parentNode) {
 					element.parentNode.removeChild(element);
@@ -119,9 +129,16 @@
 			button.textContent = "?";
 		}
 
+		if (config.toggle) {
+			setButtonToggled(button, !!config.toggled);
+		}
+
 		button.addEventListener("click", function(event) {
+			if (config.toggle) {
+				setButtonToggled(button, button.getAttribute("aria-pressed") !== "true");
+			}
 			if (typeof config.onClick === "function") {
-				config.onClick(event, button);
+				config.onClick(event, button, button.getAttribute("aria-pressed") === "true");
 			}
 		});
 
@@ -129,6 +146,15 @@
 		buttonsById[buttonId] = button;
 
 		return button;
+	}
+
+	function setButtonToggled(button, toggled) {
+		button.setAttribute("aria-pressed", toggled ? "true" : "false");
+		if (toggled) {
+			button.classList.add("tools-bar-icon-btn--toggled");
+		} else {
+			button.classList.remove("tools-bar-icon-btn--toggled");
+		}
 	}
 
 	global.ToolsBarIcon = ToolsBarIcon;
