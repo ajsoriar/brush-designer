@@ -66,7 +66,7 @@
                 
 
 
-                /* atach events to canvas */
+                /* attach events to canvas */
 
                 //  blackBoard.cvObj 
 

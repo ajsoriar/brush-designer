@@ -206,6 +206,8 @@
     grid-column: 1 / 4;
     grid-row: 2;
     min-height: 28px;
+    position: relative;
+    z-index: 2;
 }
 
 .wm-window-tools-row-visible .wm-tools-row {
@@ -298,6 +300,7 @@
     min-width: 0;
     overflow: auto;
     position: relative;
+    z-index: 1;
     user-select: text;
 }
 

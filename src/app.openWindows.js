@@ -23,6 +23,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     var appLinesDesigner = null;
     var appEmojiPicker = null;
     var appImagesPicker = null;
+    var appImagesPickerMenu = null;
     var appHarmonograph = null;
     var appSvgExporter = null;
     var appBrightnessContrast = null;
@@ -95,7 +96,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function openEditor() {
         be = $.brushEditor({
             beforeClose: function() {
-                global.renderBruses();
+                global.renderBrushes();
             }
         });
 
@@ -913,7 +914,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         be = $.brushEditor({
             showCloseButton: false,
             beforeClose: function() {
-                global.renderBruses();
+                global.renderBrushes();
                 WindowsManager.closeWindow("brush-designer-window");
             }
         });
@@ -2220,6 +2221,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var imagePickerSettings = global.AppSettings &&
             global.AppSettings.panels &&
             global.AppSettings.panels.imagePicker || {};
+        var imagesPickerTopBarGradient = {
+            a: "#1d4ed8",
+            b: "#0ea5a4",
+            orientation: "horizontal"
+        };
         var pickerWidth = 360;
         var pickerHeight = 420;
         var pickerSizeControlHeight = 44;
@@ -2230,7 +2236,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var pickerWindow;
 
         if (existingWindow) {
+            applyWindowTopBarGradient(existingWindow, imagesPickerTopBarGradient);
             WindowsManager.bringToFront(existingWindow);
+            updateImagesPickerWindowTitle();
             if (appImagesPicker && appImagesPicker.refreshLayout) {
                 appImagesPicker.refreshLayout();
             }
@@ -2281,6 +2289,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             windowId: "images-picker",
             title: "Images Picker",
             type: "TOOL",
+            toolsRow: true,
             x: 80,
             y: 140,
             width: pickerWidth + 16,
@@ -2288,6 +2297,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             minWidth: 376,
             minHeight: 240,
             resizable: true,
+            topBarGradient: imagesPickerTopBarGradient,
             scrollBarX: false,
             scrollBarY: false,
             contentCentered: false,
@@ -2301,6 +2311,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 if (appImagesPicker && appImagesPicker.destroy) {
                     appImagesPicker.destroy();
                     appImagesPicker = null;
+                }
+                if (appImagesPickerMenu && appImagesPickerMenu.destroy) {
+                    appImagesPickerMenu.destroy();
+                    appImagesPickerMenu = null;
                 }
                 return true;
             }
@@ -2394,8 +2408,525 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             }
         });
 
+        initImagesPickerToolsRowMenu(pickerWindow);
+        applyWindowTopBarGradient(pickerWindow, imagesPickerTopBarGradient);
+        updateImagesPickerWindowTitle();
+
         pickerWindow.scaleToContent(pickerWidth, pickerContentHeight);
         return appImagesPicker;
+    }
+
+    function applyWindowTopBarGradient(windowRef, gradientConfig) {
+        var topLeft;
+        var top;
+        var topRight;
+        var title;
+        var gradient;
+
+        if (!windowRef || !windowRef.element || !gradientConfig || !gradientConfig.a || !gradientConfig.b) {
+            return;
+        }
+
+        topLeft = windowRef.element.querySelector(".wm-top-left");
+        top = windowRef.element.querySelector(".wm-top");
+        topRight = windowRef.element.querySelector(".wm-top-right");
+        title = windowRef.element.querySelector(".wm-title");
+
+        if (!topLeft || !top || !topRight) {
+            return;
+        }
+
+        gradient = "linear-gradient(to right, " + gradientConfig.a + ", " + gradientConfig.b + ")";
+        topLeft.style.background = gradientConfig.a;
+        top.style.background = gradient;
+        topRight.style.background = gradientConfig.b;
+
+        if (title) {
+            title.style.color = "#ffffff";
+            title.style.textShadow = "0 1px #000000";
+        }
+    }
+
+    function initImagesPickerToolsRowMenu(pickerWindow) {
+        var menuContainer;
+
+        if (!pickerWindow || !pickerWindow.toolsRowElement || typeof global.AppMenu !== "function") {
+            return;
+        }
+
+        if (appImagesPickerMenu && appImagesPickerMenu.destroy) {
+            appImagesPickerMenu.destroy();
+            appImagesPickerMenu = null;
+        }
+
+        menuContainer = document.createElement("div");
+        menuContainer.id = "images-picker-tools-menu-container";
+        pickerWindow.toolsRowElement.innerHTML = "";
+        pickerWindow.toolsRowElement.appendChild(menuContainer);
+
+        appImagesPickerMenu = global.AppMenu({
+            id: "images-picker-tools-menu",
+            containerId: menuContainer.id,
+            ariaLabel: "Images picker tools menu",
+            definition: {
+                menus: [
+                    {
+                        label: "Gallery",
+                        items: [
+                            { label: "Import", action: "galleryImport" },
+                            { label: "Save", action: "gallerySave" },
+                            { label: "Close", action: "galleryClose" },
+                            { label: "Rename", action: "galleryRename" }
+                        ]
+                    },
+                    {
+                        label: "Image",
+                        items: [
+                            { label: "Export", action: "imageExport" },
+                            { label: "Import", action: "imageImport" },
+                            { label: "Save as...", action: "imageSaveAs" },
+                            { label: "Remove", action: "imageRemove" }
+                        ]
+                    },
+                    {
+                        label: "Preset",
+                        items: [
+                            { label: "Reset", action: "presetReset" },
+                            { label: "Totally Crazy", action: "presetTotallyCrazy" }
+                        ]
+                    }
+                ]
+            },
+            actions: {
+                galleryImport: function() {
+                    importImagesPickerGalleryPreset();
+                },
+                gallerySave: function() {
+                    exportImagesPickerGalleryPreset();
+                },
+                galleryClose: function() {
+                    pickerWindow.close();
+                },
+                galleryRename: function() {
+                    renameImagesPickerGallery();
+                },
+                imageExport: function() {
+                    exportCurrentImageBrushAsPng("image-brush-export.png");
+                },
+                imageImport: function() {
+                    importCurrentImageBrushFromImageFile();
+                },
+                imageSaveAs: function() {
+                    saveCurrentImageBrushAsWithPrompt();
+                },
+                imageRemove: function() {
+                    removeCurrentImageBrushImage();
+                },
+                presetReset: function() {
+                    resetCurrentImageBrushPreset();
+                },
+                presetTotallyCrazy: function() {
+                    applyTotallyCrazyImageBrushPreset();
+                }
+            }
+        });
+
+        if (appImagesPickerMenu && appImagesPickerMenu.element) {
+            appImagesPickerMenu.element.classList.add("app-menu-inline");
+        }
+    }
+
+    function getImagesPickerGalleryName() {
+        if (!global.App || !global.App.memory) {
+            return "";
+        }
+
+        return String(global.App.memory.imagesPickerGalleryName || "").trim();
+    }
+
+    function setImagesPickerGalleryName(name) {
+        var normalized = String(name || "").trim();
+
+        if (global.App && global.App.memory) {
+            global.App.memory.imagesPickerGalleryName = normalized;
+        }
+
+        updateImagesPickerWindowTitle();
+        return normalized;
+    }
+
+    function updateImagesPickerWindowTitle() {
+        var imagesWindow = WindowsManager.getWindowByWindowId("images-picker");
+        var galleryName = getImagesPickerGalleryName();
+
+        if (!imagesWindow) {
+            return;
+        }
+
+        imagesWindow.setTitle(galleryName ? "Images Picker - " + galleryName : "Images Picker");
+    }
+
+    function renameImagesPickerGallery() {
+        var currentName = getImagesPickerGalleryName();
+        var nextName = global.prompt("Gallery name", currentName || "");
+
+        if (nextName === null) {
+            return;
+        }
+
+        setImagesPickerGalleryName(nextName);
+        notifyMessage("Gallery renamed.", "success");
+    }
+
+    function exportImagesPickerGalleryPreset() {
+        var preset = {
+            version: 1,
+            name: getImagesPickerGalleryName(),
+            scaleSpeed: getCurrentImageBrushScaleSpeed(),
+            brush: getSerializableImageBrush(getCurrentImageBrush())
+        };
+
+        downloadTextAsFile(
+            JSON.stringify(preset, null, 2),
+            "images-picker-gallery.json",
+            "application/json"
+        );
+        notifyMessage("Gallery preset saved.", "success");
+    }
+
+    function importImagesPickerGalleryPreset() {
+        pickSingleFile(".json,application/json", function(file) {
+            var reader = new FileReader();
+
+            reader.onload = function() {
+                var parsed;
+
+                try {
+                    parsed = JSON.parse(String(reader.result || "{}"));
+                } catch (error) {
+                    notifyMessage("Invalid gallery preset file.", "error");
+                    return;
+                }
+
+                applyImportedImagesPickerPreset(parsed);
+            };
+            reader.onerror = function() {
+                notifyMessage("Could not read gallery preset file.", "error");
+            };
+            reader.readAsText(file);
+        });
+    }
+
+    function applyImportedImagesPickerPreset(presetData) {
+        var source;
+        var importedBrush;
+
+        if (!presetData || typeof presetData !== "object") {
+            notifyMessage("Invalid gallery preset payload.", "error");
+            return;
+        }
+
+        source = presetData.brush && typeof presetData.brush === "object" ?
+            presetData.brush :
+            presetData;
+
+        importedBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+            dataUrl: typeof source.dataUrl === "string" && source.dataUrl ? source.dataUrl : null,
+            width: parseInt(source.width, 10) || 0,
+            height: parseInt(source.height, 10) || 0,
+            size: source.size,
+            angle: source.angle,
+            autoRotate: source.autoRotate,
+            autoRotateSpeed: source.autoRotateSpeed,
+            flipVertical: source.flipVertical,
+            flipHorizontal: source.flipHorizontal,
+            grayscale: source.grayscale,
+            useRealSize: source.useRealSize,
+            colorize: source.colorize,
+            tintKeepShading: source.tintKeepShading,
+            crazy: source.crazy
+        }));
+
+        if (typeof presetData.scaleSpeed !== "undefined") {
+            setCurrentImageBrushScaleSpeed(presetData.scaleSpeed);
+        }
+
+        if (typeof presetData.name === "string") {
+            setImagesPickerGalleryName(presetData.name);
+        }
+
+        syncImagesPickerFromBrush(importedBrush);
+        syncImageBrushCrazyOptions(!!importedBrush.crazy);
+        notifyMessage("Gallery preset imported.", "success");
+    }
+
+    function importCurrentImageBrushFromImageFile() {
+        pickSingleFile("image/*", function(file) {
+            var reader = new FileReader();
+
+            reader.onload = function() {
+                applyCurrentImageBrushDataUrl(String(reader.result || ""));
+            };
+            reader.onerror = function() {
+                notifyMessage("Could not read image file.", "error");
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function applyCurrentImageBrushDataUrl(dataUrl) {
+        var image;
+
+        if (!dataUrl) {
+            notifyMessage("Invalid image data.", "error");
+            return;
+        }
+
+        image = new Image();
+        image.onload = function() {
+            var importedBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                dataUrl: dataUrl,
+                width: image.naturalWidth || image.width || 0,
+                height: image.naturalHeight || image.height || 0,
+                useRealSize: true
+            }));
+
+            if (global.PaintTools && typeof global.PaintTools.use === "function") {
+                global.PaintTools.use("IMAGES");
+            }
+
+            syncImagesPickerFromBrush(importedBrush);
+            notifyMessage("Image imported.", "success");
+        };
+        image.onerror = function() {
+            notifyMessage("Could not decode image file.", "error");
+        };
+        image.src = dataUrl;
+    }
+
+    function exportCurrentImageBrushAsPng(fileName) {
+        var brush = getCurrentImageBrush();
+
+        if (!brush || !brush.dataUrl) {
+            notifyMessage("No image selected to export.", "error");
+            return;
+        }
+
+        triggerFileDownload(brush.dataUrl, normalizeDownloadName(fileName, "image-brush.png"));
+        notifyMessage("Image exported.", "success");
+    }
+
+    function saveCurrentImageBrushAsWithPrompt() {
+        var nextName = global.prompt("Save image as", "image-brush.png");
+
+        if (nextName === null) {
+            return;
+        }
+
+        exportCurrentImageBrushAsPng(nextName);
+    }
+
+    function removeCurrentImageBrushImage() {
+        var clearedBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+            dataUrl: null,
+            width: 0,
+            height: 0,
+            useRealSize: false
+        }));
+
+        syncImagesPickerFromBrush(clearedBrush);
+        notifyMessage("Image removed.", "success");
+    }
+
+    function resetCurrentImageBrushPreset() {
+        var resetBrush = setCurrentImageBrush(DEFAULT_IMAGE_BRUSH);
+
+        setCurrentImageBrushScaleSpeed(DEFAULT_IMAGE_BRUSH_SCALE_SPEED);
+        syncImagesPickerFromBrush(resetBrush);
+        syncImageBrushCrazyOptions(false);
+        notifyMessage("Image preset reset.", "success");
+    }
+
+    function applyTotallyCrazyImageBrushPreset() {
+        var crazyBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+            crazy: true,
+            colorize: false,
+            tintKeepShading: false,
+            useRealSize: false,
+            autoRotate: true,
+            autoRotateSpeed: 10,
+            angle: 0,
+            flipVertical: false,
+            flipHorizontal: false,
+            grayscale: false
+        }));
+
+        setCurrentImageBrushScaleSpeed(5);
+        syncImagesPickerFromBrush(crazyBrush);
+        syncImageBrushCrazyOptions(true);
+        notifyMessage("Totally crazy preset applied.", "success");
+    }
+
+    function syncImagesPickerFromBrush(brush) {
+        var normalizedBrush = brush || getCurrentImageBrush();
+        var scaleSpeed = getCurrentImageBrushScaleSpeed();
+
+        if (!appImagesPicker) {
+            return;
+        }
+
+        if (appImagesPicker.setBrushSize) {
+            appImagesPicker.setBrushSize(normalizedBrush.size, true);
+        }
+        if (appImagesPicker.setUseRealSize) {
+            appImagesPicker.setUseRealSize(!!normalizedBrush.useRealSize, true);
+        }
+        if (appImagesPicker.setColorize) {
+            appImagesPicker.setColorize(!!normalizedBrush.colorize, true);
+        }
+        if (appImagesPicker.setTintKeepShading) {
+            appImagesPicker.setTintKeepShading(!!normalizedBrush.tintKeepShading, true);
+        }
+        if (appImagesPicker.setCrazy) {
+            appImagesPicker.setCrazy(!!normalizedBrush.crazy, true);
+        }
+        if (appImagesPicker.setFrontColor) {
+            appImagesPicker.setFrontColor(getFrontColor());
+        }
+        if (appImagesPicker.setScaleSpeed) {
+            appImagesPicker.setScaleSpeed(scaleSpeed, true);
+        }
+        if (appImagesPicker.setImageAngle) {
+            appImagesPicker.setImageAngle(normalizedBrush.angle || 0, true);
+        }
+        if (appImagesPicker.setAutoRotate) {
+            appImagesPicker.setAutoRotate(!!normalizedBrush.autoRotate, true);
+        }
+        if (appImagesPicker.setAutoRotateSpeed) {
+            appImagesPicker.setAutoRotateSpeed(normalizedBrush.autoRotateSpeed || 1, true);
+        }
+        if (appImagesPicker.setFlipVertical) {
+            appImagesPicker.setFlipVertical(!!normalizedBrush.flipVertical, true);
+        }
+        if (appImagesPicker.setFlipHorizontal) {
+            appImagesPicker.setFlipHorizontal(!!normalizedBrush.flipHorizontal, true);
+        }
+        if (appImagesPicker.setGrayscale) {
+            appImagesPicker.setGrayscale(!!normalizedBrush.grayscale, true);
+        }
+
+        syncImagesPickerPreviewFromDataUrl(normalizedBrush.dataUrl, normalizedBrush.width, normalizedBrush.height);
+    }
+
+    function syncImagesPickerPreviewFromDataUrl(dataUrl, width, height) {
+        var previewImage;
+
+        if (!appImagesPicker || !appImagesPicker.setSelectedImage) {
+            return;
+        }
+
+        if (!dataUrl) {
+            appImagesPicker.setSelectedImage(null);
+            return;
+        }
+
+        previewImage = new Image();
+        previewImage.onload = function() {
+            var rectWidth = previewImage.naturalWidth || previewImage.width || parseInt(width, 10) || 1;
+            var rectHeight = previewImage.naturalHeight || previewImage.height || parseInt(height, 10) || 1;
+
+            appImagesPicker.setSelectedImage({
+                spriteImage: previewImage,
+                rect: {
+                    top: 0,
+                    w: rectWidth,
+                    h: rectHeight
+                },
+                slug: "IMPORTED"
+            });
+        };
+        previewImage.onerror = function() {
+            appImagesPicker.setSelectedImage(null);
+        };
+        previewImage.src = dataUrl;
+    }
+
+    function getSerializableImageBrush(brush) {
+        var current = brush || getCurrentImageBrush();
+
+        return {
+            dataUrl: current.dataUrl || null,
+            width: current.width || 0,
+            height: current.height || 0,
+            size: current.size,
+            angle: current.angle,
+            autoRotate: !!current.autoRotate,
+            autoRotateSpeed: current.autoRotateSpeed,
+            flipVertical: !!current.flipVertical,
+            flipHorizontal: !!current.flipHorizontal,
+            grayscale: !!current.grayscale,
+            useRealSize: !!current.useRealSize,
+            colorize: !!current.colorize,
+            tintKeepShading: !!current.tintKeepShading,
+            crazy: !!current.crazy
+        };
+    }
+
+    function pickSingleFile(accept, onPick) {
+        var input = document.createElement("input");
+
+        input.type = "file";
+        input.accept = accept || "*/*";
+        input.style.display = "none";
+        input.addEventListener("change", function() {
+            var file = input.files && input.files[0] ? input.files[0] : null;
+
+            if (input.parentNode) {
+                input.parentNode.removeChild(input);
+            }
+
+            if (!file || typeof onPick !== "function") {
+                return;
+            }
+
+            onPick(file);
+        });
+
+        document.body.appendChild(input);
+        input.click();
+    }
+
+    function triggerFileDownload(url, fileName) {
+        var anchor = document.createElement("a");
+
+        anchor.href = url;
+        anchor.download = fileName || "download";
+        anchor.style.display = "none";
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+    }
+
+    function downloadTextAsFile(content, fileName, mimeType) {
+        var blob = new Blob([String(content || "")], {
+            type: mimeType || "text/plain"
+        });
+        var blobUrl = URL.createObjectURL(blob);
+
+        triggerFileDownload(blobUrl, normalizeDownloadName(fileName, "download.txt"));
+        global.setTimeout(function() {
+            URL.revokeObjectURL(blobUrl);
+        }, 1000);
+    }
+
+    function normalizeDownloadName(fileName, fallbackName) {
+        var name = String(fileName || "").trim();
+
+        if (!name) {
+            return fallbackName;
+        }
+
+        return name.replace(/[\\\\/:*?"<>|]+/g, "_");
     }
 
     function getCurrentEmojiBrush() {

@@ -27,20 +27,20 @@
         return target;
     }
 
-    function SelectionBehabiourComponent(options) {
+    function SelectionBehaviourComponent(options) {
         var config = extend(extend({}, DEFAULTS), options || {});
         var container = getContainer(config.containerId);
         var element = document.createElement("fieldset");
         var legend = document.createElement("legend");
         var buttonsWrap = document.createElement("div");
-        var componentId = config.id || ("selection-behabiour-" + Date.now());
+        var componentId = config.id || ("selection-behaviour-" + Date.now());
         var component;
 
         element.id = componentId;
-        element.className = "selection-behabiour";
+        element.className = "selection-behaviour";
         legend.textContent = "Selection Behaviour";
 
-        buttonsWrap.className = "selection-behabiour-buttons";
+        buttonsWrap.className = "selection-behaviour-buttons";
         element.appendChild(legend);
         element.appendChild(buttonsWrap);
 
@@ -81,7 +81,7 @@
             var button = document.createElement("button");
 
             button.type = "button";
-            button.className = "sprite-div selection-behabiour-button " + item.className;
+            button.className = "sprite-div selection-behaviour-button " + item.className;
             button.title = item.label;
             button.setAttribute("aria-label", item.label);
             button.setAttribute("data-selection-behavior", item.type);
@@ -110,11 +110,11 @@
 
         for (i = 0; i < buttons.length; i++) {
             current = buttons[i];
-            current.className = current.className.replace(/\s?selection-behabiour-button-selected/g, "");
+            current.className = current.className.replace(/\s?selection-behaviour-button-selected/g, "");
             current.className = current.className.replace(/\s?selected/g, "");
 
             if (current.getAttribute("data-selection-behavior") === behavior) {
-                current.className += " selected selection-behabiour-button-selected";
+                current.className += " selected selection-behaviour-button-selected";
             }
         }
     }
@@ -131,13 +131,13 @@
         var container = document.getElementById(containerId);
 
         if (!container) {
-            throw new Error("SelectionBehabiour container not found: " + containerId);
+            throw new Error("SelectionBehaviour container not found: " + containerId);
         }
 
         return container;
     }
 
-    global.SelectionBehabiourComponent = SelectionBehabiourComponent;
-    global.selectionBehabiour = SelectionBehabiourComponent;
+    global.SelectionBehaviourComponent = SelectionBehaviourComponent;
+    global.selectionBehaviour = SelectionBehaviourComponent;
 
 }(window));

@@ -104,7 +104,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     }
     global.App.memory.currentRandomLinesBrush = currentRandomLinesBrush;
 
-    var selectionBehabiourComponent = null;
+    var selectionBehaviourComponent = null;
     var toolsSelectFeatherComponent = null;
     var toolsMagicWandOptionsComponent = null;
     var toolsBucketOptionsComponent = null;
@@ -133,7 +133,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         global.AppOpenWindows.openSimpleBrushWidthPickerWindow();
         global.AppOpenWindows.openPaintToolsWindow();
         global.AppOpenWindows.openLayersPanelWindow();
-        initSelectionBehabiourComponent();
+        initSelectionBehaviourComponent();
         initToolsSelectFeatherComponent();
         initToolsMagicWandOptionsComponent();
         initToolsBucketOptionsComponent();
@@ -270,7 +270,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.addEventListener("paint-tools-change", function(event) {
         var mode = event.detail && event.detail.mode;
 
-        syncSelectionBehabiourVisibility(mode);
+        syncSelectionBehaviourVisibility(mode);
         syncToolsSelectFeatherVisibility(mode);
         syncToolsMagicWandOptionsVisibility(mode);
         syncToolsBucketOptionsVisibility(mode);
@@ -332,31 +332,31 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
     }
 
-    function initSelectionBehabiourComponent() {
-        if (!global.SelectionBehabiourComponent) {
+    function initSelectionBehaviourComponent() {
+        if (!global.SelectionBehaviourComponent) {
             return;
         }
 
-        selectionBehabiourComponent = global.SelectionBehabiourComponent({
-            id: "selection-behabiour-toolbar",
-            containerId: "selection-behabiour-container",
+        selectionBehaviourComponent = global.SelectionBehaviourComponent({
+            id: "selection-behaviour-toolbar",
+            containerId: "selection-behaviour-container",
             visible: false
         });
 
-        syncSelectionBehabiourVisibility(global.PaintTools && global.PaintTools.getMode ? global.PaintTools.getMode() : "");
+        syncSelectionBehaviourVisibility(global.PaintTools && global.PaintTools.getMode ? global.PaintTools.getMode() : "");
     }
 
-    function syncSelectionBehabiourVisibility(mode) {
-        if (!selectionBehabiourComponent) {
+    function syncSelectionBehaviourVisibility(mode) {
+        if (!selectionBehaviourComponent) {
             return;
         }
 
         if (mode === "LASSO-SELECTION") {
-            selectionBehabiourComponent.show();
+            selectionBehaviourComponent.show();
             return;
         }
 
-        selectionBehabiourComponent.hide();
+        selectionBehaviourComponent.hide();
     }
 
     function initToolsSelectFeatherComponent() {
@@ -1914,7 +1914,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
     });
 
-    function renderBruses() {
+    function renderBrushes() {
         console.log("beforeClose!");
     }
 
@@ -1959,7 +1959,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.openTheGlobalGoalsPickerWindow = global.AppOpenWindows.openTheGlobalGoalsPickerWindow;
     global.openStarGeneratorWindow = global.AppOpenWindows.openStarGeneratorWindow;
     global.openRandomLinesDesignerWindow = global.AppOpenWindows.openRandomLinesDesignerWindow;
-    global.renderBruses = renderBruses;
+    global.renderBrushes = renderBrushes;
     global.storeImage = storeImage;
 
 }(window, jQuery));

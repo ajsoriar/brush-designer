@@ -59,7 +59,7 @@
             be = $.brushEditor({
 
                 beforeClose: function() {
-                    renderBruses();
+                    renderBrushes();
                 }
             });
 
@@ -226,7 +226,7 @@
                 showCloseButton: false,
 
                 beforeClose: function() {
-                    renderBruses();
+                    renderBrushes();
                     WindowsManager.closeWindow("brush-designer-window");
                 }
             });
@@ -318,7 +318,7 @@
                     console.log("Selected color:", color);
                 },
                 color: {
-                    defaultWidth: 17, // px. The window wil be rescaled to
+                    defaultWidth: 17, // px. The window will be rescaled to
                     defaultHeight: 17, // px
                 }
             });
@@ -376,7 +376,7 @@
             return appLineWidthPicker;
         }
 
-        function renderBruses(){
+        function renderBrushes(){
             console.log("beforeClose!");
             /*
             $("#brush-editor-outputs").find('img').each(function(){

@@ -33,7 +33,7 @@
         "RANDOM-LINES": new URL("./icons/paint-tools_brush-lines.png", import.meta.url).href,
         "MAGIC-WAND": new URL("./icons/paint-tools_magic-wand.png", import.meta.url).href,
         "GRADIENT": new URL("./icons/paint-tools_gradient.png", import.meta.url).href,
-        "STAR-GENERATOR": new URL("./icons/paint-tools_poligon-star.png", import.meta.url).href,
+        "STAR-GENERATOR": new URL("./icons/paint-tools_polygon-star.png", import.meta.url).href,
         "HARMONOGRAPH": new URL("./icons/paint-tools_harmonograph.png", import.meta.url).href,
         "EMOJI": new URL("./icons/paint-tools_emoji.png", import.meta.url).href,
         "IMAGES": new URL("./icons/paint-tools_imgs.png", import.meta.url).href,
@@ -93,12 +93,12 @@
 
     var SELECTION_TOOL_BUTTONS = [
         {
-            className: "selection-laso-tool",
+            className: "selection-lasso-tool",
             type: "freehand",
             label: "Lasso Selection"
         },
         {
-            className: "selection-poligonal-tool",
+            className: "selection-polygonal-tool",
             type: "polygonal",
             label: "Polygonal Selection"
         },

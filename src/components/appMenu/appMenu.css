@@ -14,6 +14,27 @@
     top:0;
 }
 
+.app-menu.app-menu-inline {
+    background: transparent;
+    border-bottom: 0;
+    box-shadow: none;
+    height: 20px;
+    padding: 0;
+    position: relative;
+    top: auto;
+    width: auto;
+    z-index: 50;
+}
+
+.app-menu.app-menu-inline .app-menu-trigger {
+    height: 20px;
+}
+
+.app-menu.app-menu-inline .app-menu-popup {
+    z-index: 300500;
+    top: 20px;
+}
+
 .app-menu-group {
     position: relative;
 }

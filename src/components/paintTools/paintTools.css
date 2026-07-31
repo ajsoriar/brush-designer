@@ -102,20 +102,20 @@
     outline-offset: -2px;
 }
 
-.selection-laso-tool {
+.selection-lasso-tool {
     background-position: 0 0;
 }
 
-.selection-laso-tool:hover {
+.selection-lasso-tool:hover {
     background-color: #8ff8ff;
     background-position: -32px 0;
 }
 
-.selection-poligonal-tool {
+.selection-polygonal-tool {
     background-position: 0 -32px;
 }
 
-.selection-poligonal-tool:hover {
+.selection-polygonal-tool:hover {
     background-color: #8ff8ff;
     background-position: -32px -32px;
 }
