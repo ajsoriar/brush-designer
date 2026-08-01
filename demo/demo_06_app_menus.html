@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <title>App Menu Component Demo</title>
+    <link rel="stylesheet" href="../src/components/appMenu/appMenu.css" />
+    <style>
+        body {
+            background-color: #444;
+            color: #f3f3f3;
+            font-family: Arial, sans-serif;
+            margin: 30px;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin: 0 0 8px;
+        }
+
+        p.intro {
+            max-width: 720px;
+            color: #cfcfcf;
+            margin: 0 0 30px;
+        }
+
+        table.demo-table {
+            border-collapse: collapse;
+            width: 100%;
+            table-layout: fixed;
+        }
+
+        table.demo-table th {
+            text-align: left;
+            padding: 8px 12px;
+            border-bottom: 2px solid #666;
+            color: #ffffff;
+        }
+
+        table.demo-table th:first-child {
+            width: 55%;
+        }
+
+        table.demo-table td {
+            vertical-align: top;
+            padding: 16px 12px;
+            border-bottom: 1px solid #5a5a5a;
+        }
+
+        .demo-code-cell h3 {
+            margin: 0 0 10px;
+            color: #ffffff;
+        }
+
+        .demo-code-cell pre {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border: 1px solid #666;
+            border-radius: 4px;
+            font-size: 12px;
+            line-height: 1.5;
+            margin: 0 0 10px;
+            overflow-x: auto;
+            padding: 10px 12px;
+        }
+
+        .demo-controls {
+            align-items: center;
+            display: flex;
+            gap: 8px;
+        }
+
+        .demo-controls button {
+            cursor: pointer;
+            font-size: 12px;
+            padding: 6px 10px;
+        }
+
+        .demo-status {
+            color: #9fd39f;
+            font-size: 12px;
+            margin-left: 4px;
+        }
+
+        .demo-status.is-destroyed {
+            color: #d39f9f;
+        }
+
+        .demo-target-cell {
+            background: #333;
+        }
+
+        .menu-target {
+            background: #555;
+            border: 1px dashed #888;
+            min-height: 60px;
+            position: relative;
+        }
+
+        .demo-log {
+            color: #cfcfcf;
+            font-size: 12px;
+            margin-top: 10px;
+            min-height: 16px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>App Menu Component Demo</h1>
+    <p class="intro">
+        The <code>AppMenu</code> component (<code>src/components/appMenu</code>) is a self-contained,
+        reusable menu bar: it only needs a container id, a menu <code>definition</code> and an
+        <code>actions</code> map. No dependency on the rest of the app. Each row below is an
+        independent instance that can be destroyed and re-created on demand.
+    </p>
+
+    <table class="demo-table">
+        <thead>
+            <tr>
+                <th>Code</th>
+                <th>Render target</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 1 &mdash; Basic menu (File / Edit)</h3>
+                    <pre><code>var menuInstance1 = AppMenu({
+    id: "demo-menu-1",
+    containerId: "menu-target-1",
+    ariaLabel: "Example menu 1",
+    definition: {
+        menus: [
+            { label: "File", items: [
+                { label: "New", action: "new" },
+                { label: "Open", action: "open" },
+                { type: "separator" },
+                { label: "Save", action: "save" }
+            ] },
+            { label: "Edit", items: [
+                { label: "Undo", action: "undo" },
+                { label: "Redo", action: "redo" }
+            ] }
+        ]
+    },
+    actions: {
+        new: function() { log("File > New"); },
+        open: function() { log("File > Open"); },
+        save: function() { log("File > Save"); },
+        undo: function() { log("Edit > Undo"); },
+        redo: function() { log("Edit > Redo"); }
+    }
+});
+
+// menuInstance1.destroy();</code></pre>
+                    <div class="demo-controls">
+                        <button type="button" data-example="1" data-action="create">Crear</button>
+                        <button type="button" data-example="1" data-action="destroy">Destruir</button>
+                        <span class="demo-status" data-status="1"></span>
+                    </div>
+                </td>
+                <td class="demo-target-cell">
+                    <div id="menu-target-1" class="menu-target"></div>
+                    <div class="demo-log" data-log="1"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 2 &mdash; Disabled items, right alignment &amp; setItemEnabled</h3>
+                    <pre><code>var menuInstance2 = AppMenu({
+    id: "demo-menu-2",
+    containerId: "menu-target-2",
+    ariaLabel: "Example menu 2",
+    definition: {
+        menus: [
+            { label: "Select", items: [
+                { label: "All", action: "selectAll" },
+                { label: "Reverse", action: "reverse", enabled: false }
+            ] },
+            { label: "View", align: "right", items: [
+                { label: "Zoom In", action: "zoomIn" },
+                { label: "Zoom Out", action: "zoomOut" }
+            ] }
+        ]
+    },
+    actions: {
+        selectAll: function() { log("Select > All"); },
+        reverse: function() { log("Select > Reverse"); },
+        zoomIn: function() { log("View > Zoom In"); },
+        zoomOut: function() { log("View > Zoom Out"); }
+    }
+});
+
+// Enable/disable an item at runtime by its action name:
+// menuInstance2.setItemEnabled("reverse", true);
+// menuInstance2.destroy();</code></pre>
+                    <div class="demo-controls">
+                        <button type="button" data-example="2" data-action="create">Crear</button>
+                        <button type="button" data-example="2" data-action="destroy">Destruir</button>
+                        <button type="button" data-example="2" data-action="toggle">Toggle "Reverse"</button>
+                        <span class="demo-status" data-status="2"></span>
+                    </div>
+                </td>
+                <td class="demo-target-cell">
+                    <div id="menu-target-2" class="menu-target"></div>
+                    <div class="demo-log" data-log="2"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 3 &mdash; Images Picker style menu (Gallery / Image / Preset)</h3>
+                    <pre><code>var menuInstance3 = AppMenu({
+    id: "demo-menu-3",
+    containerId: "menu-target-3",
+    ariaLabel: "Example menu 3",
+    definition: {
+        menus: [
+            { label: "Gallery", items: [
+                { label: "Import", action: "galleryImport" },
+                { label: "Export", action: "gallerySave" },
+                { label: "Rename", action: "galleryRename" }
+            ] },
+            { label: "Image", items: [
+                { label: "Export", action: "imageExport" },
+                { label: "Remove", action: "imageRemove" }
+            ] },
+            { label: "Preset", items: [
+                { label: "Reset", action: "presetReset" }
+            ] }
+        ]
+    },
+    actions: {
+        galleryImport: function() { log("Gallery > Import"); },
+        gallerySave: function() { log("Gallery > Export"); },
+        galleryRename: function() { log("Gallery > Rename"); },
+        imageExport: function() { log("Image > Export"); },
+        imageRemove: function() { log("Image > Remove"); },
+        presetReset: function() { log("Preset > Reset"); }
+    }
+});
+
+// menuInstance3.destroy();</code></pre>
+                    <div class="demo-controls">
+                        <button type="button" data-example="3" data-action="create">Crear</button>
+                        <button type="button" data-example="3" data-action="destroy">Destruir</button>
+                        <span class="demo-status" data-status="3"></span>
+                    </div>
+                </td>
+                <td class="demo-target-cell">
+                    <div id="menu-target-3" class="menu-target"></div>
+                    <div class="demo-log" data-log="3"></div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script src="../src/components/appMenu/appMenu.js"></script>
+    <script>
+        var instances = {};
+        var reverseEnabled = { 2: false };
+
+        var factories = {
+            1: function() {
+                return window.AppMenu({
+                    id: "demo-menu-1",
+                    containerId: "menu-target-1",
+                    ariaLabel: "Example menu 1",
+                    definition: {
+                        menus: [
+                            {
+                                label: "File", items: [
+                                    { label: "New", action: "new" },
+                                    { label: "Open", action: "open" },
+                                    { type: "separator" },
+                                    { label: "Save", action: "save" }
+                                ]
+                            },
+                            {
+                                label: "Edit", items: [
+                                    { label: "Undo", action: "undo" },
+                                    { label: "Redo", action: "redo" }
+                                ]
+                            }
+                        ]
+                    },
+                    actions: {
+                        new: function() { log(1, "File > New"); },
+                        open: function() { log(1, "File > Open"); },
+                        save: function() { log(1, "File > Save"); },
+                        undo: function() { log(1, "Edit > Undo"); },
+                        redo: function() { log(1, "Edit > Redo"); }
+                    }
+                });
+            },
+            2: function() {
+                return window.AppMenu({
+                    id: "demo-menu-2",
+                    containerId: "menu-target-2",
+                    ariaLabel: "Example menu 2",
+                    definition: {
+                        menus: [
+                            {
+                                label: "Select", items: [
+                                    { label: "All", action: "selectAll" },
+                                    { label: "Reverse", action: "reverse", enabled: reverseEnabled[2] }
+                                ]
+                            },
+                            {
+                                label: "View", align: "right", items: [
+                                    { label: "Zoom In", action: "zoomIn" },
+                                    { label: "Zoom Out", action: "zoomOut" }
+                                ]
+                            }
+                        ]
+                    },
+                    actions: {
+                        selectAll: function() { log(2, "Select > All"); },
+                        reverse: function() { log(2, "Select > Reverse"); },
+                        zoomIn: function() { log(2, "View > Zoom In"); },
+                        zoomOut: function() { log(2, "View > Zoom Out"); }
+                    }
+                });
+            },
+            3: function() {
+                return window.AppMenu({
+                    id: "demo-menu-3",
+                    containerId: "menu-target-3",
+                    ariaLabel: "Example menu 3",
+                    definition: {
+                        menus: [
+                            {
+                                label: "Gallery", items: [
+                                    { label: "Import", action: "galleryImport" },
+                                    { label: "Export", action: "gallerySave" },
+                                    { label: "Rename", action: "galleryRename" }
+                                ]
+                            },
+                            {
+                                label: "Image", items: [
+                                    { label: "Export", action: "imageExport" },
+                                    { label: "Remove", action: "imageRemove" }
+                                ]
+                            },
+                            {
+                                label: "Preset", items: [
+                                    { label: "Reset", action: "presetReset" }
+                                ]
+                            }
+                        ]
+                    },
+                    actions: {
+                        galleryImport: function() { log(3, "Gallery > Import"); },
+                        gallerySave: function() { log(3, "Gallery > Export"); },
+                        galleryRename: function() { log(3, "Gallery > Rename"); },
+                        imageExport: function() { log(3, "Image > Export"); },
+                        imageRemove: function() { log(3, "Image > Remove"); },
+                        presetReset: function() { log(3, "Preset > Reset"); }
+                    }
+                });
+            }
+        };
+
+        document.querySelectorAll("[data-action]").forEach(function(button) {
+            var exampleKey = button.getAttribute("data-example");
+
+            button.addEventListener("click", function() {
+                var action = button.getAttribute("data-action");
+
+                if (action === "create") {
+                    createExample(exampleKey);
+                } else if (action === "destroy") {
+                    destroyExample(exampleKey);
+                } else if (action === "toggle") {
+                    toggleReverseItem(exampleKey);
+                }
+            });
+        });
+
+        Object.keys(factories).forEach(createExample);
+
+        function createExample(key) {
+            if (instances[key]) {
+                return;
+            }
+
+            instances[key] = factories[key]();
+            instances[key].element.classList.add("app-menu-inline");
+            updateStatus(key);
+        }
+
+        function destroyExample(key) {
+            if (!instances[key]) {
+                return;
+            }
+
+            instances[key].destroy();
+            instances[key] = null;
+            updateStatus(key);
+        }
+
+        function toggleReverseItem(key) {
+            if (!instances[key]) {
+                return;
+            }
+
+            reverseEnabled[key] = !reverseEnabled[key];
+            instances[key].setItemEnabled("reverse", reverseEnabled[key]);
+            log(key, "setItemEnabled(\"reverse\", " + reverseEnabled[key] + ")");
+        }
+
+        function updateStatus(key) {
+            var status = document.querySelector('[data-status="' + key + '"]');
+
+            if (!status) {
+                return;
+            }
+
+            if (instances[key]) {
+                status.textContent = "Activo";
+                status.classList.remove("is-destroyed");
+            } else {
+                status.textContent = "Destruido";
+                status.classList.add("is-destroyed");
+            }
+        }
+
+        function log(key, message) {
+            var target = document.querySelector('[data-log="' + key + '"]');
+
+            if (target) {
+                target.textContent = message;
+            }
+        }
+    </script>
+</body>
+
+</html>
