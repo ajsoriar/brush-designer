@@ -2474,7 +2474,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                         label: "Gallery",
                         items: [
                             { label: "Import", action: "galleryImport" },
-                            { label: "Save", action: "gallerySave" },
+                            { label: "Export", action: "gallerySave" },
                             { label: "Close", action: "galleryClose" },
                             { label: "Rename", action: "galleryRename" }
                         ]
@@ -2567,36 +2567,120 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     }
 
     function renameImagesPickerGallery() {
-        var currentName = getImagesPickerGalleryName();
+        var currentName = getActiveImagesPickerTabLabel() || getImagesPickerGalleryName();
         var nextName = global.prompt("Gallery name", currentName || "");
+        var normalizedName;
+        var finalName;
 
         if (nextName === null) {
             return;
         }
 
-        setImagesPickerGalleryName(nextName);
+        normalizedName = String(nextName || "").trim() || "Gallery";
+        finalName = renameActiveImagesPickerTabLabel(normalizedName) || normalizedName;
+        setImagesPickerGalleryName(finalName);
         notifyMessage("Gallery renamed.", "success");
     }
 
+    function getActiveImagesPickerTabLabel() {
+        var activeTab;
+
+        if (!appImagesPicker || !appImagesPicker.bodyTabs || !appImagesPicker.bodyTabs.element) {
+            return "";
+        }
+
+        activeTab = appImagesPicker.bodyTabs.element.querySelector(".tabs-header .tabs-tab.is-active");
+        return activeTab ? String(activeTab.textContent || "").trim() : "";
+    }
+
+    function renameActiveImagesPickerTabLabel(name) {
+        var tabs;
+        var activeTab;
+        var normalizedName = String(name || "").trim();
+        var used = {};
+        var suffix = 2;
+        var uniqueName;
+
+        if (!normalizedName || !appImagesPicker || !appImagesPicker.bodyTabs || !appImagesPicker.bodyTabs.element) {
+            return normalizedName;
+        }
+
+        tabs = appImagesPicker.bodyTabs.element.querySelectorAll(".tabs-header .tabs-tab");
+        activeTab = appImagesPicker.bodyTabs.element.querySelector(".tabs-header .tabs-tab.is-active");
+        Array.prototype.forEach.call(tabs, function(tab) {
+            var key;
+
+            if (tab === activeTab) {
+                return;
+            }
+
+            key = String(tab.textContent || "").trim().toLowerCase();
+            if (key) {
+                used[key] = true;
+            }
+        });
+
+        uniqueName = normalizedName;
+        while (used[uniqueName.toLowerCase()]) {
+            uniqueName = normalizedName + " (" + suffix + ")";
+            suffix += 1;
+        }
+
+        if (activeTab) {
+            activeTab.textContent = uniqueName;
+        }
+
+        return uniqueName;
+    }
+
     function exportImagesPickerGalleryPreset() {
-        var preset = {
-            version: 1,
-            name: getImagesPickerGalleryName(),
-            scaleSpeed: getCurrentImageBrushScaleSpeed(),
-            brush: getSerializableImageBrush(getCurrentImageBrush())
-        };
+        var gallerySnapshot;
+
+        if (!appImagesPicker || typeof appImagesPicker.getActiveLibrarySnapshot !== "function") {
+            notifyMessage("Images Picker is not ready to export a gallery.", "error");
+            return;
+        }
+
+        gallerySnapshot = appImagesPicker.getActiveLibrarySnapshot();
+        if (!gallerySnapshot || !Array.isArray(gallerySnapshot.images) || !gallerySnapshot.images.length) {
+            notifyMessage("No active gallery to export.", "error");
+            return;
+        }
 
         downloadTextAsFile(
-            JSON.stringify(preset, null, 2),
+            JSON.stringify(gallerySnapshot, null, 2),
             "images-picker-gallery.json",
             "application/json"
         );
-        notifyMessage("Gallery preset saved.", "success");
+        notifyMessage("Gallery exported.", "success");
     }
 
     function importImagesPickerGalleryPreset() {
-        pickSingleFile(".json,application/json", function(file) {
+        pickSingleFile(".txt,.json,text/plain,application/json", function(file) {
+            var fileName = String(file && file.name || "").toLowerCase();
             var reader = new FileReader();
+
+            if (/\.txt$/i.test(fileName)) {
+                if (!appImagesPicker || typeof appImagesPicker.addLibraryFileAsTab !== "function") {
+                    notifyMessage("Images Picker is not ready to import a gallery.", "error");
+                    return;
+                }
+
+                appImagesPicker.addLibraryFileAsTab(file, {
+                    onAdded: function(tabInfo) {
+                        var label = tabInfo && tabInfo.label ? tabInfo.label : "";
+
+                        if (label) {
+                            setImagesPickerGalleryName(label);
+                        }
+                        notifyMessage("Gallery imported in a new tab.", "success");
+                    },
+                    onError: function() {
+                        notifyMessage("Could not import gallery file.", "error");
+                    }
+                });
+                return;
+            }
 
             reader.onload = function() {
                 var parsed;
@@ -2608,12 +2692,45 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     return;
                 }
 
+                if (isGalleryJsonPayload(parsed)) {
+                    importGalleryJsonAsNewTab(parsed);
+                    return;
+                }
+
                 applyImportedImagesPickerPreset(parsed);
             };
             reader.onerror = function() {
                 notifyMessage("Could not read gallery preset file.", "error");
             };
             reader.readAsText(file);
+        });
+    }
+
+    function isGalleryJsonPayload(payload) {
+        return !!(payload &&
+            payload.format === "images-picker-gallery-v1" &&
+            Array.isArray(payload.images) &&
+            payload.images.length);
+    }
+
+    function importGalleryJsonAsNewTab(galleryData) {
+        if (!appImagesPicker || typeof appImagesPicker.addLibraryJsonAsTab !== "function") {
+            notifyMessage("Images Picker is not ready to import gallery JSON.", "error");
+            return;
+        }
+
+        appImagesPicker.addLibraryJsonAsTab(galleryData, {
+            onAdded: function(tabInfo) {
+                var label = tabInfo && tabInfo.label ? tabInfo.label : "";
+
+                if (label) {
+                    setImagesPickerGalleryName(label);
+                }
+                notifyMessage("Gallery imported in a new tab.", "success");
+            },
+            onError: function() {
+                notifyMessage("Could not import gallery JSON.", "error");
+            }
         });
     }
 
@@ -2652,7 +2769,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         if (typeof presetData.name === "string") {
-            setImagesPickerGalleryName(presetData.name);
+            renameActiveImagesPickerTabLabel(setImagesPickerGalleryName(presetData.name));
         }
 
         syncImagesPickerFromBrush(importedBrush);
@@ -2663,6 +2780,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function importCurrentImageBrushFromImageFile() {
         pickSingleFile("image/*", function(file) {
             var reader = new FileReader();
+
+            if (appImagesPicker && typeof appImagesPicker.addImageFileToActiveTab === "function") {
+                appImagesPicker.addImageFileToActiveTab(file);
+            }
 
             reader.onload = function() {
                 applyCurrentImageBrushDataUrl(String(reader.result || ""));
@@ -2727,6 +2848,14 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     }
 
     function removeCurrentImageBrushImage() {
+        var removedFromGallery = false;
+
+        if (appImagesPicker && typeof appImagesPicker.removeSelectedImageFromActiveTab === "function") {
+            removedFromGallery = appImagesPicker.removeSelectedImageFromActiveTab({
+                silentErrors: true
+            }) === true;
+        }
+
         var clearedBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
             dataUrl: null,
             width: 0,
@@ -2735,7 +2864,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }));
 
         syncImagesPickerFromBrush(clearedBrush);
-        notifyMessage("Image removed.", "success");
+        notifyMessage(
+            removedFromGallery ?
+                "Image removed from gallery, preview and memory." :
+                "Image removed from preview and memory.",
+            "success"
+        );
     }
 
     function resetCurrentImageBrushPreset() {

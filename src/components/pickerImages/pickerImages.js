@@ -419,6 +419,21 @@
             setSelectedImage: function(selection) {
                 setSelectedImage(component, selection);
             },
+            addImageFileToActiveTab: function(file, options) {
+                addDroppedImageToActiveTab(component, config, file, options || {});
+            },
+            addLibraryFileAsTab: function(file, options) {
+                return addDroppedLibraryTab(component, config, bodyPlaceholder.id, file, options || {});
+            },
+            addLibraryJsonAsTab: function(libraryData, options) {
+                return addLibraryDataAsTab(component, config, bodyPlaceholder.id, libraryData, options || {});
+            },
+            getActiveLibrarySnapshot: function() {
+                return getActiveLibrarySnapshot(component);
+            },
+            removeSelectedImageFromActiveTab: function(options) {
+                return removeSelectedImageFromActiveTab(component, config, options || {});
+            },
             destroy: function() {
                 unbindPaintToolRotationSync(component);
                 stopAutoRotate(component);
@@ -827,6 +842,49 @@
         });
     }
 
+    function collectExistingTabLabels(component) {
+        var buttons;
+
+        if (!component || !component.bodyTabs || !component.bodyTabs.element) {
+            return [];
+        }
+
+        buttons = component.bodyTabs.element.querySelectorAll(".tabs-header .tabs-tab");
+
+        return Array.prototype.map.call(buttons, function(button) {
+            return String(button.textContent || "").trim();
+        }).filter(function(label) {
+            return !!label;
+        });
+    }
+
+    function buildUniqueTabLabel(baseLabel, existingLabels) {
+        var base = String(baseLabel || "").trim() || "Gallery";
+        var labels = Array.isArray(existingLabels) ? existingLabels : [];
+        var used = {};
+        var suffix = 2;
+        var candidate = base;
+
+        labels.forEach(function(label) {
+            var key = String(label || "").trim().toLowerCase();
+
+            if (key) {
+                used[key] = true;
+            }
+        });
+
+        if (!used[base.toLowerCase()]) {
+            return base;
+        }
+
+        while (used[candidate.toLowerCase()]) {
+            candidate = base + " (" + suffix + ")";
+            suffix += 1;
+        }
+
+        return candidate;
+    }
+
     function renderLibraryPanel(component, config, panel, slug, tabId) {
         var status = document.createElement("div");
         var txtUrl = libraryTxtUrlMap[slug];
@@ -1159,14 +1217,22 @@
         return /\.(png|jpe?g|gif|bmp|webp|svg|ico|tiff?)$/i.test(name);
     }
 
-    function addDroppedImageToActiveTab(component, config, file) {
+    function addDroppedImageToActiveTab(component, config, file, options) {
         var activeTabId;
         var activePanel;
+        var handlers = options || {};
         var tabData;
         var parsed;
         var image = new Image();
         var objectUrl;
         var maxSize = 1024;
+
+        function fail(message) {
+            notifyMessage(message, "error");
+            if (typeof handlers.onError === "function") {
+                handlers.onError(message);
+            }
+        }
 
         if (!file) {
             return;
@@ -1180,13 +1246,13 @@
             null;
 
         if (!activeTabId || !activePanel) {
-            notifyMessage("Open a library tab before dropping images.", "error");
+            fail("Open a library tab before dropping images.");
             return;
         }
 
         tabData = component.libraryTabData[activeTabId] || null;
         if (!tabData || !tabData.parsed) {
-            notifyMessage("The active library is not ready yet.", "error");
+            fail("The active library is not ready yet.");
             return;
         }
 
@@ -1201,16 +1267,20 @@
             var width = image.naturalWidth || image.width || 0;
             var height = image.naturalHeight || image.height || 0;
             var nextOrder;
+            var selectedMeta;
+            var selectedRect;
+            var refreshedList;
+            var selectedItem;
 
             URL.revokeObjectURL(objectUrl);
 
             if (!width || !height) {
-                notifyMessage("Unable to read dropped image size.", "error");
+                fail("Unable to read dropped image size.");
                 return;
             }
 
             if (width > maxSize || height > maxSize) {
-                notifyMessage("Image too large. Max size is 1024x1024 px.", "error");
+                fail("Image too large. Max size is 1024x1024 px.");
                 return;
             }
 
@@ -1223,20 +1293,137 @@
                 imageElement: image,
                 name: file.name || ("Image " + nextOrder)
             });
+            selectedMeta = parsed.images[parsed.images.length - 1];
+            selectedRect = {
+                top: 0,
+                w: width,
+                h: height,
+                drawW: width,
+                drawH: height
+            };
 
             renderParsedLibraryPanel(component, config, activePanel, parsed, tabData.slug || DEFAULT_LIBRARY_ID, activeTabId);
+
+            refreshedList = activePanel.querySelector(".images-picker-outputs-list");
+            selectedItem = refreshedList && refreshedList.querySelector('[data-order="' + String(nextOrder) + '"]');
+
+            if (refreshedList && selectedItem) {
+                selectThumb(component, refreshedList, selectedItem, image, selectedRect, selectedMeta, tabData.slug || DEFAULT_LIBRARY_ID);
+                notifyImageSelected(component, config, image, selectedRect, selectedMeta, tabData.slug || DEFAULT_LIBRARY_ID);
+            }
+
+            if (typeof handlers.onAdded === "function") {
+                handlers.onAdded({
+                    order: nextOrder,
+                    width: width,
+                    height: height,
+                    name: file.name || ("Image " + nextOrder)
+                });
+            }
         };
 
         image.onerror = function() {
             URL.revokeObjectURL(objectUrl);
-            notifyMessage("Unable to load dropped image.", "error");
+            fail("Unable to load dropped image.");
         };
 
         image.src = objectUrl;
     }
 
-    function addDroppedLibraryTab(component, config, containerId, file) {
-        ensureSpriteLibraryTxtLoader()
+    function removeSelectedImageFromActiveTab(component, config, options) {
+        var handlers = options || {};
+        var activeTabId;
+        var activePanel;
+        var tabData;
+        var parsed;
+        var selectedItem;
+        var order;
+        var targetIndex = -1;
+        var slug;
+        var i;
+
+        function fail(message) {
+            if (!handlers.silentErrors) {
+                notifyMessage(message, "error");
+            }
+            if (typeof handlers.onError === "function") {
+                handlers.onError(message);
+            }
+            return false;
+        }
+
+        activeTabId = component.bodyTabs && typeof component.bodyTabs.getActiveTab === "function" ?
+            component.bodyTabs.getActiveTab() :
+            null;
+        activePanel = component.bodyTabs && component.bodyTabs.element ?
+            component.bodyTabs.element.querySelector(".tabs-panel.is-active") :
+            null;
+
+        if (!activeTabId || !activePanel) {
+            return fail("Open a library tab before removing images.");
+        }
+
+        tabData = component.libraryTabData[activeTabId] || null;
+        if (!tabData || !tabData.parsed) {
+            return fail("The active library is not ready yet.");
+        }
+
+        parsed = tabData.parsed;
+        slug = tabData.slug || DEFAULT_LIBRARY_ID;
+
+        if (!Array.isArray(parsed.images) || !parsed.images.length) {
+            return fail("No images available in this gallery.");
+        }
+
+        selectedItem = activePanel.querySelector(".images-picker-output-item.images-picker-output-selected");
+        if (!selectedItem) {
+            return fail("Select an image in the active gallery first.");
+        }
+
+        order = parseInt(selectedItem.getAttribute("data-order"), 10);
+        for (i = 0; i < parsed.images.length; i += 1) {
+            if ((parseInt(parsed.images[i].order, 10) || (i + 1)) === order) {
+                targetIndex = i;
+                break;
+            }
+        }
+
+        if (targetIndex < 0 && component.selectedImage && component.selectedImage.meta) {
+            order = parseInt(component.selectedImage.meta.order, 10);
+            for (i = 0; i < parsed.images.length; i += 1) {
+                if ((parseInt(parsed.images[i].order, 10) || (i + 1)) === order) {
+                    targetIndex = i;
+                    break;
+                }
+            }
+        }
+
+        if (targetIndex < 0) {
+            return fail("Could not resolve selected image in gallery.");
+        }
+
+        parsed.images.splice(targetIndex, 1);
+        for (i = 0; i < parsed.images.length; i += 1) {
+            parsed.images[i].order = i + 1;
+        }
+
+        setSelectedImage(component, null);
+        renderParsedLibraryPanel(component, config, activePanel, parsed, slug, activeTabId);
+
+        if (typeof handlers.onRemoved === "function") {
+            handlers.onRemoved({
+                removedOrder: order,
+                remaining: parsed.images.length
+            });
+        }
+
+        return true;
+    }
+
+    function addDroppedLibraryTab(component, config, containerId, file, options) {
+        var handlers = options || {};
+
+        return ensureSpriteLibraryTxtLoader()
             .then(function(loader) {
                 if (!loader || typeof loader.loadSpriteFromTxtContent !== "function") {
                     throw new Error("SpriteLibraryTxtLoader is not available");
@@ -1248,9 +1435,13 @@
             })
             .then(function(parsed) {
                 var slug = toSlug(parsed.library || parsed.id || parsed.name || file.name.replace(/\.txt$/i, ""));
+                var label = buildUniqueTabLabel(
+                    parsed.name || file.name.replace(/\.txt$/i, "") || "Library",
+                    collectExistingTabLabels(component)
+                );
                 var tab = {
                     id: "dropped-" + slug + "-" + Date.now(),
-                    label: parsed.name || file.name.replace(/\.txt$/i, "") || "Library",
+                    label: label,
                     render: function(panel) {
                         renderParsedLibraryPanel(component, config, panel, parsed, slug, tab.id);
                     }
@@ -1258,14 +1449,226 @@
 
                 if (!component.bodyTabs || typeof component.bodyTabs.addTab !== "function") {
                     renderTabs(component, containerId, [tab], tab.id);
-                    return;
+                    if (typeof handlers.onAdded === "function") {
+                        handlers.onAdded({
+                            id: tab.id,
+                            label: tab.label,
+                            slug: slug
+                        });
+                    }
+                    return tab;
                 }
 
                 component.bodyTabs.addTab(tab, true);
+                if (typeof handlers.onAdded === "function") {
+                    handlers.onAdded({
+                        id: tab.id,
+                        label: tab.label,
+                        slug: slug
+                    });
+                }
+
+                return tab;
             })
             .catch(function(error) {
                 console.error("Could not load dropped library", error);
+                if (typeof handlers.onError === "function") {
+                    handlers.onError(error);
+                }
+                return null;
             });
+    }
+
+    function addLibraryDataAsTab(component, config, containerId, libraryData, options) {
+        var handlers = options || {};
+        var safeData = libraryData && typeof libraryData === "object" ? libraryData : {};
+        var inputImages = Array.isArray(safeData.images) ? safeData.images : [];
+        var slug = toSlug(safeData.slug || safeData.library || safeData.id || safeData.name || ("imported-" + Date.now()));
+        var label = buildUniqueTabLabel(
+            String(safeData.name || safeData.label || slugToLabel(slug) || "Imported"),
+            collectExistingTabLabels(component)
+        );
+
+        if (!inputImages.length) {
+            if (typeof handlers.onError === "function") {
+                handlers.onError(new Error("No images in imported gallery JSON"));
+            }
+            return Promise.resolve(null);
+        }
+
+        return Promise.all(inputImages.map(function(item, index) {
+            var width = parseInt(item && item.width, 10) || parseInt(item && item.w, 10) || 0;
+            var height = parseInt(item && item.height, 10) || parseInt(item && item.h, 10) || 0;
+            var name = String(item && item.name || ("Image " + (index + 1)));
+            var dataUrl = item && item.dataUrl ? String(item.dataUrl) : "";
+
+            if (!dataUrl) {
+                return Promise.resolve(null);
+            }
+
+            return loadImageFromDataUrl(dataUrl)
+                .then(function(image) {
+                    return {
+                        order: index + 1,
+                        w: width || image.naturalWidth || image.width || 0,
+                        h: height || image.naturalHeight || image.height || 0,
+                        top: 0,
+                        imageElement: image,
+                        name: name
+                    };
+                })
+                .catch(function() {
+                    return null;
+                });
+        })).then(function(imageEntries) {
+            var images = imageEntries.filter(function(item) {
+                return !!item && item.w > 0 && item.h > 0;
+            });
+            var tab;
+            var parsed;
+
+            if (!images.length) {
+                if (typeof handlers.onError === "function") {
+                    handlers.onError(new Error("Could not decode images from gallery JSON"));
+                }
+                return null;
+            }
+
+            parsed = {
+                id: slug.toUpperCase(),
+                library: slug,
+                name: label,
+                images: images,
+                imageElement: null
+            };
+
+            tab = {
+                id: "imported-json-" + slug + "-" + Date.now(),
+                label: label,
+                render: function(panel) {
+                    renderParsedLibraryPanel(component, config, panel, parsed, slug, tab.id);
+                }
+            };
+
+            if (!component.bodyTabs || typeof component.bodyTabs.addTab !== "function") {
+                renderTabs(component, containerId, [tab], tab.id);
+            } else {
+                component.bodyTabs.addTab(tab, true);
+            }
+
+            if (typeof handlers.onAdded === "function") {
+                handlers.onAdded({
+                    id: tab.id,
+                    label: tab.label,
+                    slug: slug
+                });
+            }
+
+            return tab;
+        });
+    }
+
+    function getActiveLibrarySnapshot(component) {
+        var activeTabId;
+        var activeButton;
+        var tabData;
+        var parsed;
+        var slug;
+        var list;
+        var payloadImages = [];
+        var runningTop = 0;
+
+        activeTabId = component && component.bodyTabs && typeof component.bodyTabs.getActiveTab === "function" ?
+            component.bodyTabs.getActiveTab() :
+            null;
+
+        if (!activeTabId || !component || !component.bodyTabs || !component.bodyTabs.element) {
+            return null;
+        }
+
+        tabData = component.libraryTabData[activeTabId] || null;
+        if (!tabData || !tabData.parsed || !Array.isArray(tabData.parsed.images)) {
+            return null;
+        }
+
+        parsed = tabData.parsed;
+        slug = tabData.slug || DEFAULT_LIBRARY_ID;
+        activeButton = component.bodyTabs.element.querySelector(".tabs-header .tabs-tab.is-active");
+        list = parsed.images;
+
+        list.forEach(function(meta, index) {
+            var w = parseInt(meta && meta.w, 10) || 0;
+            var h = parseInt(meta && meta.h, 10) || 0;
+            var top = meta && typeof meta.top === "number" ? parseInt(meta.top, 10) : runningTop;
+            var sourceImage = meta && meta.imageElement ? meta.imageElement : parsed.imageElement;
+            var canvas;
+            var context;
+
+            if (!w || !h || !sourceImage) {
+                if (!(meta && meta.imageElement)) {
+                    runningTop += h;
+                }
+                return;
+            }
+
+            canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            context = canvas.getContext("2d");
+
+            if (!context) {
+                if (!(meta && meta.imageElement)) {
+                    runningTop += h;
+                }
+                return;
+            }
+
+            if (meta && meta.imageElement) {
+                context.drawImage(sourceImage, 0, 0, w, h);
+            } else {
+                context.drawImage(sourceImage, 0, top, w, h, 0, 0, w, h);
+                runningTop += h;
+            }
+
+            payloadImages.push({
+                order: index + 1,
+                name: String(meta && meta.name || ("Image " + (index + 1))),
+                width: w,
+                height: h,
+                dataUrl: canvas.toDataURL("image/png")
+            });
+        });
+
+        if (!payloadImages.length) {
+            return null;
+        }
+
+        return {
+            format: "images-picker-gallery-v1",
+            name: activeButton ? String(activeButton.textContent || "").trim() : slugToLabel(slug),
+            slug: slug,
+            images: payloadImages
+        };
+    }
+
+    function loadImageFromDataUrl(dataUrl) {
+        return new Promise(function(resolve, reject) {
+            var image;
+
+            if (!dataUrl) {
+                reject(new Error("Missing data URL"));
+                return;
+            }
+
+            image = new Image();
+            image.onload = function() {
+                resolve(image);
+            };
+            image.onerror = function() {
+                reject(new Error("Invalid data URL image"));
+            };
+            image.src = dataUrl;
+        });
     }
 
     function renderParsedLibraryPanel(component, config, panel, parsed, slug, tabId) {
@@ -1386,6 +1789,11 @@
                 w: Number(meta.w || 0),
                 h: Number(meta.h || 0)
             });
+
+            if (meta && !meta.imageElement && (typeof meta.top !== "number" || isNaN(meta.top))) {
+                // Keep stable crop offsets from the sprite sheet so delete/reorder doesn't shift thumbnails.
+                meta.top = sourceTop;
+            }
 
             if (!(meta && meta.imageElement)) {
                 currentTop += Number(meta.h || 0);
