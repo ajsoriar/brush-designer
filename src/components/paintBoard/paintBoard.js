@@ -1816,8 +1816,8 @@
 
     // Shared core that resizes the board element, every layer canvas and the
     // overlay layers to the new size, keeping each layer's pixels anchored at the
-    // given offset, then updates the rulers, the containing window and the zoom
-    // layout.
+    // given offset, then updates the rulers and zoom layout. The containing window
+    // deliberately keeps its current size when a crop is applied.
     function applyBoardResize(board, width, height, offsetX, offsetY, options) {
         var layerCanvases;
         var backgroundCanvas;
@@ -1853,7 +1853,6 @@
         setTempLayerSize(board.tempLayerElement, width, height);
         resizeLayerElements(board, width, height);
         updateBoardRulesSize(board, width, height);
-        resizeBoardWindowToContent(board, width, height);
         refreshLayerMasks(board);
 
         if (global.Zoom && global.Zoom.updateBoardLayout) {
@@ -8365,8 +8364,8 @@
     function createFloatingPasteHandle(name, x, y, size, half) {
         return {
             name: name,
-            left: Math.round(x - half),
-            top: Math.round(y - half),
+            left: x - half,
+            top: y - half,
             size: size
         };
     }
@@ -9142,13 +9141,18 @@
         var fontSize = 12 * scale;
         var paddingX = 6 * scale;
         var paddingY = 4 * scale;
+        var pointerOffset = 15 * scale;
         var textWidth = text.length * 7 * scale;
         var boxWidth = textWidth + (paddingX * 2);
         var boxHeight = fontSize + (paddingY * 2);
-        var centerX = crop.x + (crop.width / 2);
-        var centerY = crop.y + (crop.height / 2);
-        var left = centerX - (boxWidth / 2);
-        var top = centerY - (boxHeight / 2);
+        var pointer = crop.lastPointerPoint || {
+            x: crop.x + crop.width,
+            y: crop.y + crop.height
+        };
+        var left = pointer.x + pointerOffset;
+        var top = pointer.y + pointerOffset;
+        var centerX = left + (boxWidth / 2);
+        var centerY = top + (boxHeight / 2);
 
         return "<g class=\"paint-board-crop-geometry-indicator\">" +
             "<rect x=\"" + escapeHtml(left) +
