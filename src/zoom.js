@@ -344,6 +344,7 @@
 
     function setupZoomLayout(board, viewport) {
         var scrollArea;
+        var borderOverlay;
 
         if (!viewport) {
             return;
@@ -358,6 +359,15 @@
             viewport.insertBefore(scrollArea, board);
         }
 
+        borderOverlay = getBorderOverlay(board);
+
+        if (!borderOverlay) {
+            borderOverlay = document.createElement("div");
+            borderOverlay.className = "paint-board-border-overlay";
+            borderOverlay.setAttribute("data-paint-board-border-overlay", board.id || "paint-board");
+            viewport.insertBefore(borderOverlay, board);
+        }
+
         observeViewportResize(viewport);
         board.style.left = "0";
         board.style.margin = "0";
@@ -368,6 +378,7 @@
 
     function updateZoomLayout(board, viewport, zoom) {
         var scrollArea = getScrollArea(board);
+        var borderOverlay = getBorderOverlay(board);
         var layout;
 
         if (!scrollArea || !viewport) {
@@ -379,6 +390,13 @@
         board.style.top = layout.top + "px";
         scrollArea.style.width = layout.width + "px";
         scrollArea.style.height = layout.height + "px";
+
+        if (borderOverlay) {
+            borderOverlay.style.left = layout.left + "px";
+            borderOverlay.style.top = layout.top + "px";
+            borderOverlay.style.width = layout.scaledWidth + "px";
+            borderOverlay.style.height = layout.scaledHeight + "px";
+        }
 
         updateBoardRules(board, zoom);
     }
@@ -456,7 +474,9 @@
             left: left,
             top: top,
             width: needsHorizontalScroll ? scaledWidth + ruleSize : 1,
-            height: needsVerticalScroll ? scaledHeight + ruleSize : 1
+            height: needsVerticalScroll ? scaledHeight + ruleSize : 1,
+            scaledWidth: scaledWidth,
+            scaledHeight: scaledHeight
         };
     }
 
@@ -468,6 +488,16 @@
         }
 
         return viewport.querySelector('[data-paint-board-scroll-area="' + (board.id || "paint-board") + '"]');
+    }
+
+    function getBorderOverlay(board) {
+        var viewport = getBoardViewport(board);
+
+        if (!viewport) {
+            return null;
+        }
+
+        return viewport.querySelector('[data-paint-board-border-overlay="' + (board.id || "paint-board") + '"]');
     }
 
     function getBoardViewport(board) {

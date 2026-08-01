@@ -4,8 +4,18 @@
     position: relative;
     background-image: url("../../images/transparency-checker_board.png");
     image-rendering: pixelated;
-    outline: 1px solid rgb(80 80 80);
+}
+
+/* Drawn on a sibling overlay, sized/positioned in JS to match the board's
+   rendered (zoomed) bounds, but not itself subject to the board's
+   `transform: scale()` — so the border/shadow stay a crisp 1 real screen
+   pixel at any zoom level instead of stretching with the pixel art. */
+.paint-board-border-overlay {
+    position: absolute;
+    pointer-events: none;
+    outline: 1px solid rgb(80, 80, 80);
     box-shadow: 1px 1px 4px 2px rgba(0, 0, 0, 0.4);
+    z-index: 2;
 }
 
 /* While a floating paste is active, let its transform/distort handles and the
