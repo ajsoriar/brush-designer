@@ -1,8 +1,135 @@
-import defaultMenuConfig from "./appMenu.json";
-
 (function(global) {
 
     "use strict";
+
+    var defaultMenuConfig = {
+        menus: [
+            {
+                label: "File",
+                items: [
+                    { label: "New...", action: "newDocument" },
+                    { label: "New Document...", action: "newDocument2" },
+                    { label: "Quick New (800x600)", action: "createPaintBoard" },
+                    { label: "Open", action: "openImage" },
+                    { label: "Open Project", action: "openProject" },
+                    { type: "separator" },
+                    { label: "Save", action: "saveImage" },
+                    { label: "Download Flatten Image", action: "downloadFlattenImage" },
+                    { label: "Save As...", action: "saveImageAs" },
+                    { label: "Save as PDF", action: "saveAsPdf" },
+                    { label: "Save as a project", action: "saveAsProject" }
+                ]
+            },
+            {
+                label: "Edit",
+                items: [
+                    { label: "Copy", action: "copyToClipboard" },
+                    { label: "Copy Merged", action: "copyMergedToClipboard" },
+                    { label: "Paste", action: "pasteFromClipboard" },
+                    { label: "Paste as New Layer", action: "pasteAsNewLayer" },
+                    { label: "Multi Paste", action: "openMultiPaste" },
+                    { label: "Fill", action: "openFillBigColorPicker" },
+                    { label: "Transform", action: "transformLayer" },
+                    { type: "separator" },
+                    { label: "Clear", action: "clearSelectionContent", enabled: false },
+                    { label: "Clear Board", action: "clearBoard" }
+                ]
+            },
+            {
+                label: "Image",
+                items: [
+                    { label: "Image Size", action: "openResizeImage" },
+                    { label: "Brightness/Contrast...", action: "openBrightnessContrast" },
+                    { label: "Crop", action: "cropToSelection", enabled: false }
+                ]
+            },
+            {
+                label: "Layer",
+                items: [
+                    { label: "Add", action: "addLayer" },
+                    { label: "Duplicate", action: "duplicateLayer" },
+                    { label: "Delete", action: "deleteLayer" },
+                    { type: "separator" },
+                    { label: "Merge Selected Layers", action: "mergeSelectedLayers" },
+                    { label: "Merge Visible", action: "mergeVisibleLayers" },
+                    { label: "Flatten Image", action: "flattenImage" }
+                ]
+            },
+            {
+                label: "Select",
+                items: [
+                    { label: "All", action: "selectAll" },
+                    { label: "Unselect", action: "unselect", enabled: false },
+                    { type: "separator" },
+                    { label: "Fill Selection", action: "fillSelectionWithFrontColor", enabled: false },
+                    { label: "Reverse Selection", action: "reverseSelection", enabled: false },
+                    { label: "Add Selection as a New Asset in Images Picker", action: "useSelectionAsNewImagePickerAsset", enabled: false }
+                ]
+            },
+            {
+                label: "Filters",
+                items: [
+                    { label: "Desaturate", action: "filterDesaturate" },
+                    { label: "Invert Colors", action: "filterInvertColors" },
+                    { label: "Blur", action: "filterBlur" },
+                    { type: "separator" },
+                    { label: "Sepia", action: "filterSepia" },
+                    { label: "Solarize", action: "filterSolarize" },
+                    { label: "Posterize", action: "filterPosterize" },
+                    { label: "Emboss", action: "filterEmboss" },
+                    { label: "Edge Detect", action: "filterEdgeDetect" },
+                    { label: "Sharpen", action: "filterSharpen" },
+                    { label: "Grayscale (Avg)", action: "filterGrayscaleAvg" },
+                    { label: "Auto Contrast", action: "filterAutoContrast" },
+                    { label: "Remove Alpha", action: "filterRemoveAlpha" }
+                ]
+            },
+            {
+                label: "Design",
+                items: [
+                    { label: "Brush Designer", action: "openBrushDesigner" },
+                    { label: "Brush Designer 2", action: "openBrushDesigner2" },
+                    { label: "Lines Designer", action: "openLinesDesigner" },
+                    { label: "Star Generator", action: "openStarGenerator" },
+                    { label: "Eyes", action: "openEyes", eyeBackground: "red" }
+                ]
+            },
+            {
+                label: "Window",
+                items: [
+                    { label: "Paint Tools", action: "openPaintTools" },
+                    { label: "Layers", action: "openLayers" },
+                    { type: "separator" },
+                    { label: "Color Picker", action: "openColorPicker" },
+                    { label: "Big Color Picker", action: "openBigColorPicker" },
+                    { label: "The Global Goals", action: "openGlobalGoalsPicker" },
+                    { label: "Random Lines", action: "openRandomLinesDesigner" },
+                    { label: "Eyes", action: "openEyes" },
+                    { label: "Images Picker", action: "openImagesPicker" },
+                    { label: "Harmonograph", action: "openHarmonograph" },
+                    { type: "separator" },
+                    { label: "Line Width", action: "openLineWidthPicker" },
+                    { label: "Brush Width", action: "openBrushWidthPicker" }
+                ]
+            },
+            {
+                label: "Layouts",
+                align: "right",
+                items: [
+                    { label: "Download Layout", action: "downloadLayout" },
+                    { label: "Open Layout", action: "openLayout" },
+                    { type: "separator" }
+                ]
+            },
+            {
+                label: "Help",
+                align: "right",
+                items: [
+                    { label: "About", action: "showAbout" }
+                ]
+            }
+        ]
+    };
 
     function AppMenu(options) {
         var config = options || {};

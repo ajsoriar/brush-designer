@@ -8,7 +8,7 @@ Each filter is a plain IIFE that exposes a function on `global.Filters[id]`. The
 
 1. Create `<filterName>.js` in this directory using the same IIFE pattern.
 2. Add the function to `global.Filters` at the bottom of the file.
-3. Add a menu item in `src/components/appMenu/appMenu.json` with action `"filter<Id>"`.
+3. Add a menu item to the `defaultMenuConfig` object in `src/components/appMenu/appMenu.js` with action `"filter<Id>"`.
 4. Import the file in `src/main.js`.
 5. Wire the action in `src/app.js` as `filter<Id>: global.Filters && global.Filters.<id>`.
 
