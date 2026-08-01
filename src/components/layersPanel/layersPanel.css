@@ -117,8 +117,11 @@
 
 .layers-panel-mask-connector {
     align-items: center;
+    background: #eeeeee;
     border: 1px solid currentColor;
     border-radius: 3px;
+    color: #111111;
+    cursor: pointer;
     display: inline-flex;
     flex: 0 0 auto;
     font-size: 10px;
@@ -126,7 +129,22 @@
     height: 14px;
     justify-content: center;
     line-height: 1;
+    padding: 0;
     width: 12px;
+}
+
+.layers-panel-mask-connector-linked {
+    background: #ffffff;
+}
+
+.layers-panel-mask-connector-unlinked {
+    background: #9a9a9a;
+    color: #333333;
+}
+
+.layers-panel-mask-connector:focus-visible {
+    outline: 2px solid #ff0000;
+    outline-offset: 1px;
 }
 
 .layers-panel-mask-thumbnail {

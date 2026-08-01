@@ -15,6 +15,7 @@
         onSelectionChange: null,
         onLayerBlockedChange: null,
         onLayerMaskChange: null,
+        onLayerMaskLinkChange: null,
         onLayerVisibilityChange: null,
         onLayerOpacityChange: null,
         onLayersReorder: null,
@@ -269,7 +270,8 @@
                     layer,
                     setActiveLayer,
                     setActivePreview,
-                    toggleLayerVisibility
+                    toggleLayerVisibility,
+                    toggleLayerMaskLink
                 ));
             });
             syncActiveLayer();
@@ -427,11 +429,27 @@
             }
 
             activeLayer.mask = {
-                id: activeLayer.id + "-mask"
+                id: activeLayer.id + "-mask",
+                linked: true
             };
             renderLayers();
             if (typeof config.onLayerMaskChange === "function") {
                 config.onLayerMaskChange(activeLayer, activeLayer.mask, component);
+            }
+            return true;
+        }
+
+        function toggleLayerMaskLink(layerId) {
+            var layer = getLayerById(config.layers, layerId);
+
+            if (!layer || !layer.mask) {
+                return false;
+            }
+
+            layer.mask.linked = layer.mask.linked === false;
+            renderLayers();
+            if (typeof config.onLayerMaskLinkChange === "function") {
+                config.onLayerMaskLinkChange(layer, layer.mask.linked, component);
             }
             return true;
         }
@@ -546,6 +564,11 @@
                 var row = getRowFromEvent(event);
                 var layer;
 
+                if (event.target && event.target.closest &&
+                    event.target.closest(".layers-panel-mask-connector")) {
+                    event.preventDefault();
+                    return;
+                }
                 if (!row) {
                     return;
                 }
@@ -794,7 +817,7 @@
         }
     }
 
-    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle) {
+    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle, onMaskLinkToggle) {
         var item = document.createElement("li");
         var visibility = document.createElement("button");
         var previews = document.createElement("span");
@@ -854,10 +877,26 @@
         previews.appendChild(thumbnail);
 
         if (layer.mask) {
-            maskConnector = document.createElement("span");
+            maskConnector = document.createElement("button");
+            maskConnector.type = "button";
             maskConnector.className = "layers-panel-mask-connector";
-            maskConnector.textContent = "&";
-            maskConnector.setAttribute("aria-hidden", "true");
+            if (layer.mask.linked === false) {
+                maskConnector.className += " layers-panel-mask-connector-unlinked";
+                maskConnector.textContent = "0";
+                maskConnector.setAttribute("aria-label", "Link layer and mask");
+                maskConnector.setAttribute("title", "Layer and mask are unlinked");
+                maskConnector.setAttribute("aria-pressed", "false");
+            } else {
+                maskConnector.className += " layers-panel-mask-connector-linked";
+                maskConnector.textContent = "&";
+                maskConnector.setAttribute("aria-label", "Unlink layer and mask");
+                maskConnector.setAttribute("title", "Layer and mask are linked");
+                maskConnector.setAttribute("aria-pressed", "true");
+            }
+            maskConnector.addEventListener("click", function(event) {
+                event.stopPropagation();
+                onMaskLinkToggle(layer.id);
+            });
 
             maskThumbnail = document.createElement("span");
             maskThumbnail.className = "layers-panel-thumbnail layers-panel-mask-thumbnail";

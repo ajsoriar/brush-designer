@@ -2129,6 +2129,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     }
                 }
             },
+            onLayerMaskLinkChange: function(layer, linked) {
+                if (activePaintBoard && activePaintBoard.setLayerMask && layer && layer.mask) {
+                    layer.mask.linked = linked;
+                    activePaintBoard.setLayerMask(layer.id, layer.mask);
+                }
+            },
             onLayerOpacityChange: function(layer, opacity) {
                 if (activePaintBoard && activePaintBoard.setLayerOpacity && layer) {
                     activePaintBoard.setLayerOpacity(layer.id, opacity);

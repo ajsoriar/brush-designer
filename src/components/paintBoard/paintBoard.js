@@ -1546,9 +1546,9 @@
         }
     }
 
-    function refreshActiveLayerMask(board) {
+    function refreshActiveLayerMask(board, force) {
         if (board &&
-            board.activePaintTarget === "mask" &&
+            (force || board.activePaintTarget === "mask") &&
             global.PaintBoardLayersManager &&
             global.PaintBoardLayersManager.applyLayerMaskToElement) {
             global.PaintBoardLayersManager.applyLayerMaskToElement(
@@ -1558,11 +1558,11 @@
         }
     }
 
-    function scheduleActiveLayerMaskRefresh(board) {
+    function scheduleActiveLayerMaskRefresh(board, force) {
         var schedule;
 
         if (!board ||
-            board.activePaintTarget !== "mask" ||
+            (!force && board.activePaintTarget !== "mask") ||
             board.pendingActiveLayerMaskRefresh) {
             return;
         }
@@ -1573,7 +1573,7 @@
         board.pendingActiveLayerMaskRefresh = true;
         schedule(function() {
             board.pendingActiveLayerMaskRefresh = false;
-            refreshActiveLayerMask(board);
+            refreshActiveLayerMask(board, force);
         });
     }
 
@@ -3665,6 +3665,7 @@
         var originSelection;
         var fullLayerMove = false;
         var autoSelectedLayer;
+        var linkedCompanionCanvas;
 
         clearSelectionDraft(board);
         autoSelectedLayer = activatePointerAutoSelectLayer(board, event);
@@ -3707,6 +3708,16 @@
             board.context.drawImage(board.selectionMove.selectionPixelsCanvas, 0, 0);
             markUndoableChange(board);
             board.selectionMove.moved = true;
+
+            if (fullLayerMove) {
+                linkedCompanionCanvas = getLinkedPointerMoveCompanionCanvas(board);
+                if (linkedCompanionCanvas) {
+                    board.selectionMove.linkedCompanionCanvas = linkedCompanionCanvas;
+                    board.selectionMove.linkedCompanionSnapshot = copyCanvas(linkedCompanionCanvas);
+                    board.selectionMove.linkedCompanionIsMask =
+                        linkedCompanionCanvas.getAttribute("data-paint-target") === "mask";
+                }
+            }
         }
 
         setSelectionMoveCursor(board, true);
@@ -3732,6 +3743,7 @@
                 board.context.clearRect(0, 0, board.canvas.width, board.canvas.height);
                 board.context.drawImage(move.baseCanvas, 0, 0);
                 board.context.drawImage(move.selectionPixelsCanvas, offsetX, offsetY);
+                moveLinkedPointerCompanion(board, move, offsetX, offsetY);
                 move.moved = true;
             }
             return;
@@ -3759,18 +3771,64 @@
 
     function finishSelectionMove(board, event) {
         var movedContent;
+        var movedLinkedCompanion;
 
         if (!board.selectionMove) {
             return;
         }
 
         movedContent = !!(board.selectionMove.moveContent && board.selectionMove.moved);
+        movedLinkedCompanion = !!board.selectionMove.linkedCompanionCanvas;
         updateSelectionMove(board, event);
         board.selectionMove = null;
         setSelectionMoveCursor(board, false);
 
         if (movedContent) {
+            refreshActiveLayerMask(board, true);
             commitUndoableAction(board);
+            if (movedLinkedCompanion && global.AppOpenWindows &&
+                global.AppOpenWindows.refreshLayersPanel) {
+                global.AppOpenWindows.refreshLayersPanel(board);
+            }
+        }
+    }
+
+    function getLinkedPointerMoveCompanionCanvas(board) {
+        var activeLayer = getActiveLayer(board);
+
+        if (!activeLayer || !activeLayer.mask || activeLayer.mask.linked === false) {
+            return null;
+        }
+
+        if (board.activePaintTarget === "mask") {
+            return getLayerCanvas(board, activeLayer.id);
+        }
+
+        if (global.PaintBoardLayersManager &&
+            global.PaintBoardLayersManager.getLayerMaskCanvas) {
+            return global.PaintBoardLayersManager.getLayerMaskCanvas(board, activeLayer.id);
+        }
+
+        return null;
+    }
+
+    function moveLinkedPointerCompanion(board, move, offsetX, offsetY) {
+        var context;
+
+        if (!move.linkedCompanionCanvas || !move.linkedCompanionSnapshot) {
+            return;
+        }
+
+        context = move.linkedCompanionCanvas.getContext("2d");
+        context.clearRect(
+            0,
+            0,
+            move.linkedCompanionCanvas.width,
+            move.linkedCompanionCanvas.height
+        );
+        context.drawImage(move.linkedCompanionSnapshot, offsetX, offsetY);
+        if (move.linkedCompanionIsMask || board.activePaintTarget === "mask") {
+            scheduleActiveLayerMaskRefresh(board, true);
         }
     }
 
@@ -4584,15 +4642,19 @@
     }
 
     function copyBoardCanvas(board) {
-        var copyCanvas = document.createElement("canvas");
-        var copyContext;
+        return copyCanvas(board.canvas);
+    }
 
-        copyCanvas.width = board.canvas.width;
-        copyCanvas.height = board.canvas.height;
-        copyContext = copyCanvas.getContext("2d");
-        copyContext.drawImage(board.canvas, 0, 0);
+    function copyCanvas(sourceCanvas) {
+        var clonedCanvas = document.createElement("canvas");
+        var clonedContext;
 
-        return copyCanvas;
+        clonedCanvas.width = sourceCanvas.width;
+        clonedCanvas.height = sourceCanvas.height;
+        clonedContext = clonedCanvas.getContext("2d");
+        clonedContext.drawImage(sourceCanvas, 0, 0);
+
+        return clonedCanvas;
     }
 
     function getClipboardCanvas(board) {
