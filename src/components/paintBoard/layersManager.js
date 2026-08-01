@@ -1102,6 +1102,29 @@
         return compositeCanvas;
     }
 
+    function createRenderedLayerCanvas(board, layerId) {
+        var layer = getLayerById(board, layerId);
+        var layerCanvas = layer && getLayerCanvas(board, layerId);
+        var outputCanvas;
+        var outputContext;
+
+        if (!layerCanvas) {
+            return null;
+        }
+
+        outputCanvas = layerCanvas.ownerDocument.createElement("canvas");
+        outputCanvas.width = layerCanvas.width;
+        outputCanvas.height = layerCanvas.height;
+        outputContext = outputCanvas.getContext("2d");
+        drawLayerWithOpacity(
+            outputContext,
+            layerCanvas,
+            layer,
+            layer.mask && getLayerMaskCanvas(board, layerId)
+        );
+        return outputCanvas;
+    }
+
     // Composites every visible layer from bottom to top and replaces the board's
     // stack with one locked Background layer. Hidden layers are discarded.
     function flattenImage(board) {
@@ -1165,6 +1188,7 @@
         cloneLayer: cloneLayer,
         createInitialLayers: createInitialLayers,
         createFlattenedCanvas: createFlattenedCanvas,
+        createRenderedLayerCanvas: createRenderedLayerCanvas,
         getLayerMaskCanvas: getLayerMaskCanvas,
         applyLayerMaskToElement: applyLayerMaskToElement,
         applyLayerMasksToElements: applyLayerMasksToElements,

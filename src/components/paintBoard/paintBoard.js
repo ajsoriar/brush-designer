@@ -1244,6 +1244,9 @@
 
                 return null;
             },
+            createActiveLayerCanvas: function() {
+                return createActiveLayerExportCanvas(board);
+            },
             flattenImage: function() {
                 var previousCanvas = board.inputCanvas || board.canvas;
                 var flattened;
@@ -4636,6 +4639,100 @@
         clipboardContext.globalCompositeOperation = "source-over";
 
         return clipboardCanvas;
+    }
+
+    function createActiveLayerExportCanvas(board) {
+        var sourceCanvas;
+        var selectionMask;
+        var bounds;
+        var sourceContext;
+
+        if (!global.PaintBoardLayersManager ||
+            !global.PaintBoardLayersManager.createRenderedLayerCanvas) {
+            return null;
+        }
+
+        sourceCanvas = global.PaintBoardLayersManager.createRenderedLayerCanvas(
+            board,
+            board.activeLayerId
+        );
+        if (!sourceCanvas) {
+            return null;
+        }
+
+        if (hasActiveSelection(board) && board.selection && board.selection.maskCanvas) {
+            selectionMask = board.selection.maskCanvas;
+            bounds = getSelectionMaskBounds(selectionMask);
+            if (!bounds) {
+                return null;
+            }
+
+            sourceContext = sourceCanvas.getContext("2d");
+            sourceContext.globalCompositeOperation = "destination-in";
+            sourceContext.drawImage(selectionMask, 0, 0);
+            sourceContext.globalCompositeOperation = "source-over";
+            if (!getCanvasAlphaBounds(sourceCanvas)) {
+                return null;
+            }
+            return cropCanvasToBounds(sourceCanvas, bounds);
+        }
+
+        bounds = getCanvasAlphaBounds(sourceCanvas);
+        return bounds ? cropCanvasToBounds(sourceCanvas, bounds) : null;
+    }
+
+    function getCanvasAlphaBounds(canvas) {
+        var context = canvas.getContext("2d");
+        var data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+        var left = canvas.width;
+        var top = canvas.height;
+        var right = -1;
+        var bottom = -1;
+        var x;
+        var y;
+        var alphaIndex;
+
+        for (y = 0; y < canvas.height; y += 1) {
+            for (x = 0; x < canvas.width; x += 1) {
+                alphaIndex = ((y * canvas.width) + x) * 4 + 3;
+                if (data[alphaIndex] > 0) {
+                    left = Math.min(left, x);
+                    top = Math.min(top, y);
+                    right = Math.max(right, x);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+
+        if (right < left || bottom < top) {
+            return null;
+        }
+
+        return {
+            left: left,
+            top: top,
+            width: right - left + 1,
+            height: bottom - top + 1
+        };
+    }
+
+    function cropCanvasToBounds(sourceCanvas, bounds) {
+        var outputCanvas = sourceCanvas.ownerDocument.createElement("canvas");
+
+        outputCanvas.width = bounds.width;
+        outputCanvas.height = bounds.height;
+        outputCanvas.getContext("2d").drawImage(
+            sourceCanvas,
+            bounds.left,
+            bounds.top,
+            bounds.width,
+            bounds.height,
+            0,
+            0,
+            bounds.width,
+            bounds.height
+        );
+        return outputCanvas;
     }
 
     function applySelectionMaskToPaint(board, beforeCanvas) {

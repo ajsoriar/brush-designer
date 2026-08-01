@@ -114,6 +114,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     var toolsCropOptionsComponent = null;
     var foregroundBackgroundColorsComponent = null;
     var appMenuComponent = null;
+    var paintBoardContextMenuComponent = null;
     var activeLayoutButton = null;
     var undoToolbarIconComponent = null;
     var svgExporterToolbarIconComponent = null;
@@ -126,6 +127,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         initSvgExporterToolbarIconComponent();
         initFullscreenToolbarIconComponent();
         initAppMenuComponent();
+        initPaintBoardContextMenu();
         initForegroundBackgroundColorsComponent();
         global.AppOpenWindows.openBrushEditorOutputsWindow();
         global.AppOpenWindows.openSimpleColorPickerWindow();
@@ -948,6 +950,50 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         populateLayoutsMenu();
     }
 
+    function initPaintBoardContextMenu() {
+        if (!global.AppMenu) {
+            return;
+        }
+
+        paintBoardContextMenuComponent = global.AppMenu({
+            id: "paint-board-context-menu",
+            containerId: "app-menu-container",
+            variant: "context",
+            ariaLabel: "Paint Board context menu",
+            definition: {
+                items: [
+                    { label: "Fill with Foreground Color", action: "fillWithForegroundColor" },
+                    { label: "Fill with Background Color", action: "fillWithBackgroundColor" },
+                    { type: "separator" },
+                    { label: "Copy", action: "copy" },
+                    { label: "Copy Merged", action: "copyMerged" },
+                    { type: "separator" },
+                    { label: "Add to Images Picker", action: "addToImagesPicker" }
+                ]
+            },
+            actions: {
+                fillWithForegroundColor: fillPaintBoardWithForegroundColor,
+                fillWithBackgroundColor: fillPaintBoardWithBackgroundColor,
+                copy: copyToClipboard,
+                copyMerged: copyMergedToClipboard,
+                addToImagesPicker: addPaintBoardToImagesPicker
+            }
+        });
+
+        document.addEventListener("contextmenu", function(event) {
+            var paintBoardElement = event.target && event.target.closest ?
+                event.target.closest(".paint-board") :
+                null;
+
+            if (!paintBoardElement) {
+                return;
+            }
+
+            event.preventDefault();
+            paintBoardContextMenuComponent.open(event.clientX, event.clientY);
+        });
+    }
+
     function populateLayoutsMenu() {
         var layoutsTrigger;
         var layoutsPopup;
@@ -1564,14 +1610,62 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         });
     }
 
-    function showNotify(message) {
+    function addPaintBoardToImagesPicker() {
+        var targetBoard = global.AppOpenWindows.getActivePaintBoard();
+        var sourceCanvas;
+        var picker;
+
+        if (!targetBoard) {
+            return false;
+        }
+
+        sourceCanvas = targetBoard.createActiveLayerCanvas ?
+            targetBoard.createActiveLayerCanvas() :
+            null;
+
+        if (!sourceCanvas || !sourceCanvas.toBlob) {
+            showNotify("The active layer has no visible pixels to add", "error");
+            return false;
+        }
+
+        picker = global.AppOpenWindows.openImagesPickerWindow ?
+            global.AppOpenWindows.openImagesPickerWindow() :
+            null;
+
+        if (!picker || typeof picker.addImageFileToActiveTab !== "function") {
+            return false;
+        }
+
+        sourceCanvas.toBlob(function(blob) {
+            var file;
+
+            if (!blob) {
+                showNotify("Unable to create the active layer image", "error");
+                return;
+            }
+
+            file = new File(
+                [blob],
+                (targetBoard.activeLayerId || "paint-board-layer") + ".png",
+                { type: "image/png" }
+            );
+            picker.addImageFileToActiveTab(file, {
+                onAdded: function() {
+                    showNotify("Active layer added to Images Picker");
+                }
+            });
+        }, "image/png");
+        return true;
+    }
+
+    function showNotify(message, type) {
         if (typeof global.ajsrnotify !== "function") {
             return;
         }
 
         global.ajsrnotify({
             msg: message,
-            type: "success",
+            type: type || "success",
             position: "right",
             timeout: 2000
         });
@@ -1687,6 +1781,26 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
 
         return !!targetBoard.fillSelectionOrActiveLayerWithColor(color);
+    }
+
+    function fillPaintBoardWithForegroundColor() {
+        if (!foregroundBackgroundColorsComponent) {
+            return false;
+        }
+
+        return fillActiveLayerOrSelectionWithColor(
+            foregroundBackgroundColorsComponent.getFrontColor()
+        );
+    }
+
+    function fillPaintBoardWithBackgroundColor() {
+        if (!foregroundBackgroundColorsComponent) {
+            return false;
+        }
+
+        return fillActiveLayerOrSelectionWithColor(
+            foregroundBackgroundColorsComponent.getBackgroundColor()
+        );
     }
 
     function fillSelectionWithFrontColor() {
