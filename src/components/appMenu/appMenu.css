@@ -95,14 +95,27 @@
     display: block;
 }
 
+.app-menu-popup.app-menu-vertical {
+    font: 11px Tahoma, "MS Sans Serif", Arial, sans-serif;
+    left: 0;
+    position: fixed;
+    top: 0;
+    z-index: 400000;
+}
+
+.app-menu-popup.app-menu-vertical.is-open {
+    display: block;
+}
+
 .app-menu-item {
+    align-items: center;
     appearance: none;
     background: transparent;
     border: 0;
     border-radius: 0;
     color: #111111;
     cursor: default;
-    display: block;
+    display: flex;
     font: inherit;
     height: 19px;
     line-height: 19px;
@@ -113,10 +126,33 @@
     width: 100%;
 }
 
-.app-menu-item:hover:not(:disabled),
+.app-menu-item-label {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.app-menu-item-shortcut {
+    color: #767676;
+    flex: none;
+    margin-left: 20px;
+}
+
+.app-menu-item:hover:not(:disabled) .app-menu-item-shortcut,
+.app-menu-item:focus:not(:disabled) .app-menu-item-shortcut,
+.app-menu-item:disabled .app-menu-item-shortcut {
+    color: inherit;
+}
+
 .app-menu-item:focus:not(:disabled) {
-    background: #0a246a;
-    color: #ffffff;
+    background: var(--app-menu-selected-bg, #3a6ea5);
+    color: var(--app-menu-selected-color, #ffffff);
+    outline: none;
+}
+
+.app-menu-item:hover:not(:disabled) {
+    background: var(--app-menu-hover-bg, #0a246a);
+    color: var(--app-menu-hover-color, #ffffff);
     outline: none;
 }
 

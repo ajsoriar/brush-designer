@@ -57,7 +57,7 @@
             color: #d4d4d4;
             border: 1px solid #666;
             border-radius: 4px;
-            font-size: 12px;
+            font-size: 9px;
             line-height: 1.5;
             margin: 0 0 10px;
             overflow-x: auto;
@@ -67,7 +67,9 @@
         .demo-controls {
             align-items: center;
             display: flex;
+            flex-wrap: wrap;
             gap: 8px;
+            margin-bottom: 12px;
         }
 
         .demo-controls button {
@@ -91,10 +93,34 @@
         }
 
         .menu-target {
-            background: #555;
+            background: #c6c6c6;
             border: 1px dashed #888;
             min-height: 60px;
             position: relative;
+        }
+
+        .context-surface {
+            align-items: center;
+            color: #818181;
+            display: flex;
+            font-size: 12px;
+            justify-content: center;
+            min-height: 120px;
+            user-select: none;
+        }
+
+        .context-surface-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        .context-surface-small {
+            flex: none;
+            font-size: 22px;
+            font-weight: bold;
+            height: 100px;
+            min-height: 0;
+            width: 100px;
         }
 
         .demo-log {
@@ -113,7 +139,9 @@
         The <code>AppMenu</code> component (<code>src/components/appMenu</code>) is a self-contained,
         reusable menu bar: it only needs a container id, a menu <code>definition</code> and an
         <code>actions</code> map. No dependency on the rest of the app. Each row below is an
-        independent instance that can be destroyed and re-created on demand.
+        independent instance that can be destroyed and re-created on demand. Passing
+        <code>variant: "context"</code> turns it into a standalone context menu (like a Windows
+        right-click menu) instead of the default menu bar.
     </p>
 
     <table class="demo-table">
@@ -134,13 +162,13 @@
     definition: {
         menus: [
             { label: "File", items: [
-                { label: "New", action: "new" },
-                { label: "Open", action: "open" },
+                { label: "New", action: "new", shortcutLabel: "Ctrl+N" },
+                { label: "Open", action: "open", shortcutLabel: "Ctrl+O" },
                 { type: "separator" },
-                { label: "Save", action: "save" }
+                { label: "Save", action: "save", shortcutLabel: "Ctrl+S" }
             ] },
             { label: "Edit", items: [
-                { label: "Undo", action: "undo" },
+                { label: "Undo", action: "undo", shortcutLabel: "Ctrl+Z" },
                 { label: "Redo", action: "redo" }
             ] }
         ]
@@ -155,13 +183,13 @@
 });
 
 // menuInstance1.destroy();</code></pre>
+                </td>
+                <td class="demo-target-cell">
                     <div class="demo-controls">
                         <button type="button" data-example="1" data-action="create">Crear</button>
                         <button type="button" data-example="1" data-action="destroy">Destruir</button>
                         <span class="demo-status" data-status="1"></span>
                     </div>
-                </td>
-                <td class="demo-target-cell">
                     <div id="menu-target-1" class="menu-target"></div>
                     <div class="demo-log" data-log="1"></div>
                 </td>
@@ -176,12 +204,12 @@
     definition: {
         menus: [
             { label: "Select", items: [
-                { label: "All", action: "selectAll" },
+                { label: "All", action: "selectAll", shortcutLabel: "Ctrl+A" },
                 { label: "Reverse", action: "reverse", enabled: false }
             ] },
             { label: "View", align: "right", items: [
-                { label: "Zoom In", action: "zoomIn" },
-                { label: "Zoom Out", action: "zoomOut" }
+                { label: "Zoom In", action: "zoomIn", shortcutLabel: "Ctrl++" },
+                { label: "Zoom Out", action: "zoomOut", shortcutLabel: "Ctrl+-" }
             ] }
         ]
     },
@@ -196,14 +224,14 @@
 // Enable/disable an item at runtime by its action name:
 // menuInstance2.setItemEnabled("reverse", true);
 // menuInstance2.destroy();</code></pre>
+                </td>
+                <td class="demo-target-cell">
                     <div class="demo-controls">
                         <button type="button" data-example="2" data-action="create">Crear</button>
                         <button type="button" data-example="2" data-action="destroy">Destruir</button>
                         <button type="button" data-example="2" data-action="toggle">Toggle "Reverse"</button>
                         <span class="demo-status" data-status="2"></span>
                     </div>
-                </td>
-                <td class="demo-target-cell">
                     <div id="menu-target-2" class="menu-target"></div>
                     <div class="demo-log" data-log="2"></div>
                 </td>
@@ -218,13 +246,13 @@
     definition: {
         menus: [
             { label: "Gallery", items: [
-                { label: "Import", action: "galleryImport" },
-                { label: "Export", action: "gallerySave" },
+                { label: "Import", action: "galleryImport", shortcutLabel: "Ctrl+I" },
+                { label: "Export", action: "gallerySave", shortcutLabel: "Ctrl+E" },
                 { label: "Rename", action: "galleryRename" }
             ] },
             { label: "Image", items: [
                 { label: "Export", action: "imageExport" },
-                { label: "Remove", action: "imageRemove" }
+                { label: "Remove", action: "imageRemove", shortcutLabel: "Delete" }
             ] },
             { label: "Preset", items: [
                 { label: "Reset", action: "presetReset" }
@@ -242,15 +270,125 @@
 });
 
 // menuInstance3.destroy();</code></pre>
+                </td>
+                <td class="demo-target-cell">
                     <div class="demo-controls">
                         <button type="button" data-example="3" data-action="create">Crear</button>
                         <button type="button" data-example="3" data-action="destroy">Destruir</button>
                         <span class="demo-status" data-status="3"></span>
                     </div>
-                </td>
-                <td class="demo-target-cell">
                     <div id="menu-target-3" class="menu-target"></div>
                     <div class="demo-log" data-log="3"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 4 &mdash; Vertical context menu (right-click on a surface)</h3>
+                    <pre><code>var menuInstance4 = AppMenu({
+    id: "demo-menu-4",
+    containerId: "menu-target-4",
+    variant: "context",
+    ariaLabel: "Example context menu",
+    contextMenuTarget: "menu-target-4",
+    // Opening the menu auto-focuses the first enabled item (for
+    // keyboard navigation), so it needs its own color, distinct
+    // from the mouse :hover color:
+    itemSelectedBackground: "#3a6ea5",
+    itemHoverBackground: "#0a246a",
+    definition: {
+        menus: [
+            { items: [
+                { label: "Cut", action: "cut", shortcutLabel: "Ctrl+X" },
+                { label: "Copy", action: "copy", shortcutLabel: "Ctrl+C" },
+                { label: "Paste", action: "paste", shortcutLabel: "Ctrl+V" }
+            ] },
+            { items: [
+                { label: "Select All", action: "selectAll", shortcutLabel: "Ctrl+A" },
+                { label: "Delete", action: "delete", enabled: false }
+            ] }
+        ]
+    },
+    actions: {
+        cut: function() { log("Context > Cut"); },
+        copy: function() { log("Context > Copy"); },
+        paste: function() { log("Context > Paste"); },
+        selectAll: function() { log("Context > Select All"); },
+        delete: function() { log("Context > Delete"); }
+    }
+});
+
+// "shortcutLabel" renders as a right-aligned hint, purely visual
+// (it does not bind the real key combo, and does not set
+// aria-keyshortcuts &mdash; use the separate "ariaKeyShortcut"
+// option for that, only when the shortcut is actually wired up).
+// "Delete" has none, showing shortcuts are optional per item.
+// contextMenuTarget wires the right-click automatically. It can
+// also be opened manually at any viewport position:
+// menuInstance4.open(clientX, clientY);
+// Wheel or page/container scrolling closes an open context menu.
+// menuInstance4.destroy();</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <div class="demo-controls">
+                        <button type="button" data-example="4" data-action="create">Crear</button>
+                        <button type="button" data-example="4" data-action="destroy">Destruir</button>
+                        <span class="demo-status" data-status="4"></span>
+                    </div>
+                    <div id="menu-target-4" class="menu-target context-surface">Right-click here</div>
+                    <div class="demo-log" data-log="4"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 5 &mdash; Three independent context menus</h3>
+                    <pre><code>// A: both items have a shortcut. B: only "item 1" has one.
+// C: no shortcuts at all &mdash; shortcut is entirely optional.
+var shortcutsByKey = {
+    A: { item1: "Ctrl+1", item2: "Ctrl+2" },
+    B: { item1: "Ctrl+B" },
+    C: {}
+};
+
+["A", "B", "C"].forEach(function(key) {
+    var menuInstance = AppMenu({
+        id: "demo-menu-5-" + key,
+        containerId: "ctx-surface-" + key,
+        variant: "context",
+        contextMenuTarget: "ctx-surface-" + key,
+        definition: {
+            menus: [{ items: [
+                { label: key + " item 1", action: "item1", shortcutLabel: shortcutsByKey[key].item1 },
+                { label: key + " item 2", action: "item2", shortcutLabel: shortcutsByKey[key].item2 }
+            ] }]
+        },
+        actions: {
+            item1: function() { log(key + " > item 1"); },
+            item2: function() { log(key + " > item 2"); }
+        }
+    });
+});
+
+// Each surface owns its own menu instance, created once.
+// Opening one (right-click) auto-closes any other open
+// vertical menu in the app &mdash; only one is ever visible,
+// just like a native OS context menu. Selecting an item or
+// clicking outside or scrolling only hides it; destroy() is reserved for
+// tearing the surface down entirely.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <div class="demo-controls">
+                        <button type="button" data-example="5a,5b,5c" data-action="create">Crear</button>
+                        <button type="button" data-example="5a,5b,5c" data-action="destroy">Destruir</button>
+                        <span class="demo-status" data-status="5a"></span>
+                        <span class="demo-status" data-status="5b"></span>
+                        <span class="demo-status" data-status="5c"></span>
+                    </div>
+                    <div class="context-surface-row">
+                        <div id="ctx-surface-a" class="menu-target context-surface context-surface-small">A</div>
+                        <div id="ctx-surface-b" class="menu-target context-surface context-surface-small">B</div>
+                        <div id="ctx-surface-c" class="menu-target context-surface context-surface-small">C</div>
+                    </div>
+                    <div class="demo-log" data-log="5"></div>
                 </td>
             </tr>
         </tbody>
@@ -271,15 +409,15 @@
                         menus: [
                             {
                                 label: "File", items: [
-                                    { label: "New", action: "new" },
-                                    { label: "Open", action: "open" },
+                                    { label: "New", action: "new", shortcutLabel: "Ctrl+N" },
+                                    { label: "Open", action: "open", shortcutLabel: "Ctrl+O" },
                                     { type: "separator" },
-                                    { label: "Save", action: "save" }
+                                    { label: "Save", action: "save", shortcutLabel: "Ctrl+S" }
                                 ]
                             },
                             {
                                 label: "Edit", items: [
-                                    { label: "Undo", action: "undo" },
+                                    { label: "Undo", action: "undo", shortcutLabel: "Ctrl+Z" },
                                     { label: "Redo", action: "redo" }
                                 ]
                             }
@@ -303,14 +441,14 @@
                         menus: [
                             {
                                 label: "Select", items: [
-                                    { label: "All", action: "selectAll" },
+                                    { label: "All", action: "selectAll", shortcutLabel: "Ctrl+A" },
                                     { label: "Reverse", action: "reverse", enabled: reverseEnabled[2] }
                                 ]
                             },
                             {
                                 label: "View", align: "right", items: [
-                                    { label: "Zoom In", action: "zoomIn" },
-                                    { label: "Zoom Out", action: "zoomOut" }
+                                    { label: "Zoom In", action: "zoomIn", shortcutLabel: "Ctrl++" },
+                                    { label: "Zoom Out", action: "zoomOut", shortcutLabel: "Ctrl+-" }
                                 ]
                             }
                         ]
@@ -332,15 +470,15 @@
                         menus: [
                             {
                                 label: "Gallery", items: [
-                                    { label: "Import", action: "galleryImport" },
-                                    { label: "Export", action: "gallerySave" },
+                                    { label: "Import", action: "galleryImport", shortcutLabel: "Ctrl+I" },
+                                    { label: "Export", action: "gallerySave", shortcutLabel: "Ctrl+E" },
                                     { label: "Rename", action: "galleryRename" }
                                 ]
                             },
                             {
                                 label: "Image", items: [
                                     { label: "Export", action: "imageExport" },
-                                    { label: "Remove", action: "imageRemove" }
+                                    { label: "Remove", action: "imageRemove", shortcutLabel: "Delete" }
                                 ]
                             },
                             {
@@ -359,22 +497,91 @@
                         presetReset: function() { log(3, "Preset > Reset"); }
                     }
                 });
+            },
+            4: function() {
+                return window.AppMenu({
+                    id: "demo-menu-4",
+                    containerId: "menu-target-4",
+                    variant: "context",
+                    ariaLabel: "Example context menu",
+                    contextMenuTarget: "menu-target-4",
+                    itemSelectedBackground: "#3a6ea5",
+                    itemHoverBackground: "#0a246a",
+                    definition: {
+                        menus: [
+                            {
+                                items: [
+                                    { label: "Cut", action: "cut", shortcutLabel: "Ctrl+X" },
+                                    { label: "Copy", action: "copy", shortcutLabel: "Ctrl+C" },
+                                    { label: "Paste", action: "paste", shortcutLabel: "Ctrl+V" }
+                                ]
+                            },
+                            {
+                                items: [
+                                    { label: "Select All", action: "selectAll", shortcutLabel: "Ctrl+A" },
+                                    { label: "Delete", action: "delete", enabled: false }
+                                ]
+                            }
+                        ]
+                    },
+                    actions: {
+                        cut: function() { log(4, "Context > Cut"); },
+                        copy: function() { log(4, "Context > Copy"); },
+                        paste: function() { log(4, "Context > Paste"); },
+                        selectAll: function() { log(4, "Context > Select All"); },
+                        delete: function() { log(4, "Context > Delete"); }
+                    }
+                });
             }
         };
 
+        var example5Shortcuts = {
+            A: { item1: "Ctrl+1", item2: "Ctrl+2" },
+            B: { item1: "Ctrl+B" },
+            C: {}
+        };
+
+        ["A", "B", "C"].forEach(function(surfaceKey) {
+            factories["5" + surfaceKey.toLowerCase()] = function() {
+                return window.AppMenu({
+                    id: "demo-menu-5-" + surfaceKey,
+                    containerId: "ctx-surface-" + surfaceKey.toLowerCase(),
+                    variant: "context",
+                    ariaLabel: "Example context menu " + surfaceKey,
+                    contextMenuTarget: "ctx-surface-" + surfaceKey.toLowerCase(),
+                    definition: {
+                        menus: [
+                            {
+                                items: [
+                                    { label: surfaceKey + " item 1", action: "item1", shortcutLabel: example5Shortcuts[surfaceKey].item1 },
+                                    { label: surfaceKey + " item 2", action: "item2", shortcutLabel: example5Shortcuts[surfaceKey].item2 }
+                                ]
+                            }
+                        ]
+                    },
+                    actions: {
+                        item1: function() { log(5, surfaceKey + " > item 1"); },
+                        item2: function() { log(5, surfaceKey + " > item 2"); }
+                    }
+                });
+            };
+        });
+
         document.querySelectorAll("[data-action]").forEach(function(button) {
-            var exampleKey = button.getAttribute("data-example");
+            var exampleKeys = button.getAttribute("data-example").split(",");
 
             button.addEventListener("click", function() {
                 var action = button.getAttribute("data-action");
 
-                if (action === "create") {
-                    createExample(exampleKey);
-                } else if (action === "destroy") {
-                    destroyExample(exampleKey);
-                } else if (action === "toggle") {
-                    toggleReverseItem(exampleKey);
-                }
+                exampleKeys.forEach(function(exampleKey) {
+                    if (action === "create") {
+                        createExample(exampleKey);
+                    } else if (action === "destroy") {
+                        destroyExample(exampleKey);
+                    } else if (action === "toggle") {
+                        toggleReverseItem(exampleKey);
+                    }
+                });
             });
         });
 
@@ -386,7 +593,9 @@
             }
 
             instances[key] = factories[key]();
-            instances[key].element.classList.add("app-menu-inline");
+            if (!instances[key].open) {
+                instances[key].element.classList.add("app-menu-inline");
+            }
             updateStatus(key);
         }
 

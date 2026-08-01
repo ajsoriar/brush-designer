@@ -131,96 +131,46 @@
         ]
     };
 
+    var openVerticalMenus = [];
+
+    function closeOtherVerticalMenus(exceptInstance) {
+        openVerticalMenus.slice().forEach(function(instance) {
+            if (instance !== exceptInstance) {
+                instance.close();
+            }
+        });
+    }
+
     function AppMenu(options) {
         var config = options || {};
         var definition = config.definition || defaultMenuConfig;
         var actions = config.actions || {};
         var container = getContainer(config.containerId);
-        var element = document.createElement("nav");
+        var menuVariant = config.variant === "context" ? "context" : "menubar";
         var itemButtons = {};
-        var menuButtons = [];
-        var openMenuIndex = -1;
-        var documentPointerDown;
-        var component;
 
-        element.id = config.id || ("app-menu-" + Date.now());
-        element.className = "app-menu";
-        element.setAttribute("aria-label", config.ariaLabel || "Application menu");
+        return menuVariant === "context" ? buildContextMenu() : buildMenuBar();
 
-        (definition.menus || []).forEach(function(menu, menuIndex) {
-            element.appendChild(createMenu(menu, menuIndex));
-        });
-        container.appendChild(element);
-
-        component = {
-            id: element.id,
-            element: element,
-            close: closeMenus,
-            setItemEnabled: function(action, enabled) {
-                (itemButtons[action] || []).forEach(function(button) {
-                    button.disabled = !enabled;
-                    button.setAttribute("aria-disabled", enabled ? "false" : "true");
-                });
-            },
-            destroy: function() {
-                document.removeEventListener("pointerdown", documentPointerDown, true);
-                if (element.parentNode) {
-                    element.parentNode.removeChild(element);
-                }
+        function applyItemColorTheme(element) {
+            if (config.itemHoverBackground) {
+                element.style.setProperty("--app-menu-hover-bg", config.itemHoverBackground);
             }
-        };
-
-        documentPointerDown = function(event) {
-            if (!element.contains(event.target)) {
-                closeMenus();
+            if (config.itemHoverTextColor) {
+                element.style.setProperty("--app-menu-hover-color", config.itemHoverTextColor);
             }
-        };
-        document.addEventListener("pointerdown", documentPointerDown, true);
-        element.addEventListener("keydown", handleKeyDown);
-        return component;
-
-        function createMenu(menu, menuIndex) {
-            var wrapper = document.createElement("div");
-            var trigger = document.createElement("button");
-            var popup = document.createElement("div");
-
-            wrapper.className = "app-menu-group";
-            if (menu.align === "right") {
-                wrapper.classList.add("app-menu-group-right");
+            if (config.itemSelectedBackground) {
+                element.style.setProperty("--app-menu-selected-bg", config.itemSelectedBackground);
             }
-            trigger.type = "button";
-            trigger.className = "app-menu-trigger";
-            trigger.textContent = menu.label;
-            trigger.setAttribute("aria-haspopup", "menu");
-            trigger.setAttribute("aria-expanded", "false");
-            popup.className = "app-menu-popup";
-            popup.setAttribute("role", "menu");
-
-            (menu.items || []).forEach(function(item) {
-                popup.appendChild(createItem(item));
-            });
-
-            trigger.addEventListener("click", function() {
-                toggleMenu(menuIndex);
-            });
-            trigger.addEventListener("pointerenter", function() {
-                if (openMenuIndex >= 0 && openMenuIndex !== menuIndex) {
-                    openMenu(menuIndex);
-                }
-            });
-            wrapper.appendChild(trigger);
-            wrapper.appendChild(popup);
-            menuButtons.push({
-                wrapper: wrapper,
-                trigger: trigger,
-                popup: popup
-            });
-            return wrapper;
+            if (config.itemSelectedTextColor) {
+                element.style.setProperty("--app-menu-selected-color", config.itemSelectedTextColor);
+            }
         }
 
-        function createItem(item) {
+        function createItem(item, onSelect) {
             var separator;
             var button;
+            var labelSpan;
+            var shortcutSpan;
 
             if (item.type === "separator") {
                 separator = document.createElement("div");
@@ -232,10 +182,25 @@
             button = document.createElement("button");
             button.type = "button";
             button.className = "app-menu-item";
-            button.textContent = item.label;
             button.setAttribute("role", "menuitem");
             button.disabled = item.enabled === false;
             button.setAttribute("aria-disabled", button.disabled ? "true" : "false");
+
+            labelSpan = document.createElement("span");
+            labelSpan.className = "app-menu-item-label";
+            labelSpan.textContent = item.label;
+            button.appendChild(labelSpan);
+
+            if (item.shortcutLabel) {
+                shortcutSpan = document.createElement("span");
+                shortcutSpan.className = "app-menu-item-shortcut";
+                shortcutSpan.textContent = item.shortcutLabel;
+                button.appendChild(shortcutSpan);
+            }
+            if (item.ariaKeyShortcut) {
+                button.setAttribute("aria-keyshortcuts", item.ariaKeyShortcut);
+            }
+
             if (item.action) {
                 itemButtons[item.action] = itemButtons[item.action] || [];
                 itemButtons[item.action].push(button);
@@ -246,7 +211,7 @@
                 if (button.disabled) {
                     return;
                 }
-                closeMenus();
+                onSelect();
                 if (typeof action === "function") {
                     action(item);
                 }
@@ -254,63 +219,314 @@
             return button;
         }
 
-        function toggleMenu(menuIndex) {
-            if (openMenuIndex === menuIndex) {
-                closeMenus();
-                return;
-            }
-            openMenu(menuIndex);
-        }
-
-        function openMenu(menuIndex) {
-            closeMenus();
-            openMenuIndex = menuIndex;
-            menuButtons[menuIndex].wrapper.classList.add("app-menu-group-open");
-            menuButtons[menuIndex].trigger.setAttribute("aria-expanded", "true");
-        }
-
-        function closeMenus() {
-            menuButtons.forEach(function(menu) {
-                menu.wrapper.classList.remove("app-menu-group-open");
-                menu.trigger.setAttribute("aria-expanded", "false");
+        function setItemEnabled(action, enabled) {
+            (itemButtons[action] || []).forEach(function(button) {
+                button.disabled = !enabled;
+                button.setAttribute("aria-disabled", enabled ? "false" : "true");
             });
-            openMenuIndex = -1;
         }
 
-        function handleKeyDown(event) {
-            var direction;
-            var nextIndex;
-            var items;
-            var currentItemIndex;
+        function flattenMenuGroups(def) {
+            var flatItems = [];
 
-            if (event.key === "Escape") {
-                closeMenus();
-                return;
+            if (Array.isArray(def.items)) {
+                return def.items;
             }
-            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                direction = event.key === "ArrowRight" ? 1 : -1;
-                nextIndex = openMenuIndex < 0 ? 0 :
-                    (openMenuIndex + direction + menuButtons.length) % menuButtons.length;
-                event.preventDefault();
-                openMenu(nextIndex);
-                menuButtons[nextIndex].trigger.focus();
-                return;
-            }
-            if (event.key === "ArrowDown" && openMenuIndex >= 0) {
-                items = getEnabledItems(menuButtons[openMenuIndex].popup);
-                if (items.length) {
-                    event.preventDefault();
-                    items[0].focus();
+
+            (def.menus || []).forEach(function(menu) {
+                var menuItems = menu.items || [];
+
+                if (menuItems.length && flatItems.length) {
+                    flatItems.push({ type: "separator" });
                 }
-                return;
+                menuItems.forEach(function(item) {
+                    flatItems.push(item);
+                });
+            });
+            return flatItems;
+        }
+
+        function buildMenuBar() {
+            var element = document.createElement("nav");
+            var menuButtons = [];
+            var openMenuIndex = -1;
+            var documentPointerDown;
+            var component;
+
+            element.id = config.id || ("app-menu-" + Date.now());
+            element.className = "app-menu";
+            element.setAttribute("aria-label", config.ariaLabel || "Application menu");
+            applyItemColorTheme(element);
+
+            (definition.menus || []).forEach(function(menu, menuIndex) {
+                element.appendChild(createMenu(menu, menuIndex));
+            });
+            container.appendChild(element);
+
+            component = {
+                id: element.id,
+                element: element,
+                close: closeMenus,
+                setItemEnabled: setItemEnabled,
+                destroy: function() {
+                    document.removeEventListener("pointerdown", documentPointerDown, true);
+                    if (element.parentNode) {
+                        element.parentNode.removeChild(element);
+                    }
+                }
+            };
+
+            documentPointerDown = function(event) {
+                if (!element.contains(event.target)) {
+                    closeMenus();
+                }
+            };
+            document.addEventListener("pointerdown", documentPointerDown, true);
+            element.addEventListener("keydown", handleKeyDown);
+            return component;
+
+            function createMenu(menu, menuIndex) {
+                var wrapper = document.createElement("div");
+                var trigger = document.createElement("button");
+                var popup = document.createElement("div");
+
+                wrapper.className = "app-menu-group";
+                if (menu.align === "right") {
+                    wrapper.classList.add("app-menu-group-right");
+                }
+                trigger.type = "button";
+                trigger.className = "app-menu-trigger";
+                trigger.textContent = menu.label;
+                trigger.setAttribute("aria-haspopup", "menu");
+                trigger.setAttribute("aria-expanded", "false");
+                popup.className = "app-menu-popup";
+                popup.setAttribute("role", "menu");
+
+                (menu.items || []).forEach(function(item) {
+                    popup.appendChild(createItem(item, closeMenus));
+                });
+
+                trigger.addEventListener("click", function() {
+                    toggleMenu(menuIndex);
+                });
+                trigger.addEventListener("pointerenter", function() {
+                    if (openMenuIndex >= 0 && openMenuIndex !== menuIndex) {
+                        openMenu(menuIndex);
+                    }
+                });
+                wrapper.appendChild(trigger);
+                wrapper.appendChild(popup);
+                menuButtons.push({
+                    wrapper: wrapper,
+                    trigger: trigger,
+                    popup: popup
+                });
+                return wrapper;
             }
-            if ((event.key === "ArrowDown" || event.key === "ArrowUp") &&
-                event.target.classList.contains("app-menu-item")) {
-                items = getEnabledItems(event.target.parentNode);
-                currentItemIndex = items.indexOf(event.target);
-                direction = event.key === "ArrowDown" ? 1 : -1;
-                event.preventDefault();
-                items[(currentItemIndex + direction + items.length) % items.length].focus();
+
+            function toggleMenu(menuIndex) {
+                if (openMenuIndex === menuIndex) {
+                    closeMenus();
+                    return;
+                }
+                openMenu(menuIndex);
+            }
+
+            function openMenu(menuIndex) {
+                closeMenus();
+                openMenuIndex = menuIndex;
+                menuButtons[menuIndex].wrapper.classList.add("app-menu-group-open");
+                menuButtons[menuIndex].trigger.setAttribute("aria-expanded", "true");
+            }
+
+            function closeMenus() {
+                menuButtons.forEach(function(menu) {
+                    menu.wrapper.classList.remove("app-menu-group-open");
+                    menu.trigger.setAttribute("aria-expanded", "false");
+                });
+                openMenuIndex = -1;
+            }
+
+            function handleKeyDown(event) {
+                var direction;
+                var nextIndex;
+                var items;
+                var currentItemIndex;
+
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeMenus();
+                    return;
+                }
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                    direction = event.key === "ArrowRight" ? 1 : -1;
+                    nextIndex = openMenuIndex < 0 ? 0 :
+                        (openMenuIndex + direction + menuButtons.length) % menuButtons.length;
+                    event.preventDefault();
+                    openMenu(nextIndex);
+                    menuButtons[nextIndex].trigger.focus();
+                    return;
+                }
+                if (event.key === "ArrowDown" && openMenuIndex >= 0) {
+                    items = getEnabledItems(menuButtons[openMenuIndex].popup);
+                    if (items.length) {
+                        event.preventDefault();
+                        items[0].focus();
+                    }
+                    return;
+                }
+                if ((event.key === "ArrowDown" || event.key === "ArrowUp") &&
+                    event.target.classList.contains("app-menu-item")) {
+                    items = getEnabledItems(event.target.parentNode);
+                    currentItemIndex = items.indexOf(event.target);
+                    direction = event.key === "ArrowDown" ? 1 : -1;
+                    event.preventDefault();
+                    items[(currentItemIndex + direction + items.length) % items.length].focus();
+                }
+            }
+        }
+
+        function buildContextMenu() {
+            var element = document.createElement("div");
+            var items = flattenMenuGroups(definition);
+            var contextMenuTarget = config.contextMenuTarget ? document.getElementById(config.contextMenuTarget) : null;
+            var isOpen = false;
+            var previouslyFocusedElement = null;
+            var documentPointerDown;
+            var handleViewportChange;
+            var handleContextMenu;
+            var component;
+
+            element.id = config.id || ("app-menu-" + Date.now());
+            element.className = "app-menu-popup app-menu-vertical";
+            element.setAttribute("role", "menu");
+            element.setAttribute("aria-label", config.ariaLabel || "Context menu");
+            applyItemColorTheme(element);
+
+            items.forEach(function(item) {
+                element.appendChild(createItem(item, close));
+            });
+            // Appended to <body> (not containerId) so position:fixed keeps working
+            // even if containerId sits under an ancestor with transform/filter.
+            document.body.appendChild(element);
+
+            documentPointerDown = function(event) {
+                if (isOpen && !element.contains(event.target)) {
+                    close();
+                }
+            };
+            document.addEventListener("pointerdown", documentPointerDown, true);
+            handleViewportChange = function() {
+                if (isOpen) {
+                    close(false);
+                }
+            };
+            document.addEventListener("wheel", handleViewportChange, true);
+            document.addEventListener("scroll", handleViewportChange, true);
+            element.addEventListener("keydown", handleKeyDown);
+
+            if (contextMenuTarget) {
+                handleContextMenu = function(event) {
+                    event.preventDefault();
+                    open(event.clientX, event.clientY);
+                };
+                contextMenuTarget.addEventListener("contextmenu", handleContextMenu);
+            }
+
+            component = {
+                id: element.id,
+                element: element,
+                open: open,
+                close: close,
+                setItemEnabled: setItemEnabled,
+                destroy: function() {
+                    close();
+                    document.removeEventListener("pointerdown", documentPointerDown, true);
+                    document.removeEventListener("wheel", handleViewportChange, true);
+                    document.removeEventListener("scroll", handleViewportChange, true);
+                    if (contextMenuTarget && handleContextMenu) {
+                        contextMenuTarget.removeEventListener("contextmenu", handleContextMenu);
+                    }
+                    if (element.parentNode) {
+                        element.parentNode.removeChild(element);
+                    }
+                }
+            };
+            return component;
+
+            function open(x, y) {
+                var rect;
+                var left = x;
+                var top = y;
+
+                closeOtherVerticalMenus(component);
+
+                previouslyFocusedElement = document.activeElement;
+                isOpen = true;
+                element.classList.add("is-open");
+                if (openVerticalMenus.indexOf(component) < 0) {
+                    openVerticalMenus.push(component);
+                }
+                element.style.left = left + "px";
+                element.style.top = top + "px";
+
+                rect = element.getBoundingClientRect();
+                left = Math.max(0, Math.min(left, window.innerWidth - rect.width));
+                top = Math.max(0, Math.min(top, window.innerHeight - rect.height));
+                element.style.left = left + "px";
+                element.style.top = top + "px";
+
+                focusFirstEnabledItem();
+            }
+
+            function close(restoreFocus) {
+                var openIndex = openVerticalMenus.indexOf(component);
+
+                if (!isOpen) {
+                    return;
+                }
+
+                isOpen = false;
+                element.classList.remove("is-open");
+                if (openIndex >= 0) {
+                    openVerticalMenus.splice(openIndex, 1);
+                }
+
+                if (restoreFocus !== false && previouslyFocusedElement &&
+                    typeof previouslyFocusedElement.focus === "function") {
+                    previouslyFocusedElement.focus();
+                }
+                previouslyFocusedElement = null;
+            }
+
+            function focusFirstEnabledItem() {
+                var enabledItems = getEnabledItems(element);
+
+                if (enabledItems.length) {
+                    enabledItems[0].focus();
+                }
+            }
+
+            function handleKeyDown(event) {
+                var items;
+                var currentItemIndex;
+                var direction;
+
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    close();
+                    return;
+                }
+                if ((event.key === "ArrowDown" || event.key === "ArrowUp") &&
+                    event.target.classList.contains("app-menu-item")) {
+                    items = getEnabledItems(element);
+                    currentItemIndex = items.indexOf(event.target);
+                    direction = event.key === "ArrowDown" ? 1 : -1;
+                    event.preventDefault();
+                    items[(currentItemIndex + direction + items.length) % items.length].focus();
+                }
             }
         }
     }
