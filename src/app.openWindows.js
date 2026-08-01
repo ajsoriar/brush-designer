@@ -48,6 +48,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         colorize: false,
         tintKeepShading: false,
         crazy: false,
+        crazy2: false,
+        crazyBrightness: 0,
         image: null
     };
     var DEFAULT_IMAGE_BRUSH_SCALE_SPEED = 2;
@@ -2263,6 +2265,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             if (appImagesPicker && appImagesPicker.setCrazy) {
                 appImagesPicker.setCrazy(!!selectedImageBrush.crazy, true);
             }
+            if (appImagesPicker && appImagesPicker.setCrazy2) {
+                appImagesPicker.setCrazy2(!!selectedImageBrush.crazy2, true);
+            }
+            if (appImagesPicker && appImagesPicker.setCrazyBrightness) {
+                appImagesPicker.setCrazyBrightness(selectedImageBrush.crazyBrightness || 0, true);
+            }
             if (appImagesPicker && appImagesPicker.setFrontColor) {
                 appImagesPicker.setFrontColor(getFrontColor());
             }
@@ -2336,6 +2344,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             colorize: !!selectedImageBrush.colorize,
             tintKeepShading: !!selectedImageBrush.tintKeepShading,
             crazy: !!selectedImageBrush.crazy,
+            crazy2: !!selectedImageBrush.crazy2,
+            crazyBrightness: selectedImageBrush.crazyBrightness || 0,
             frontColor: getFrontColor(),
             scaleSpeed: selectedImageBrushScaleSpeed,
             imageAngle: selectedImageBrush.angle || 0,
@@ -2373,11 +2383,22 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     tintKeepShading: !!tintKeepShading
                 }));
             },
-            onCrazyChange: function(crazy) {
+            onCrazyChange: function(crazy, picker) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
                     crazy: !!crazy
                 }));
-                syncImageBrushCrazyOptions(!!crazy);
+                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)));
+            },
+            onCrazy2Change: function(crazy2, picker) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    crazy2: !!crazy2
+                }));
+                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)));
+            },
+            onCrazyBrightnessChange: function(brightness) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    crazyBrightness: brightness
+                }));
             },
             onScaleSpeedChange: function(speed) {
                 setCurrentImageBrushScaleSpeed(speed);
@@ -2767,7 +2788,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             useRealSize: source.useRealSize,
             colorize: source.colorize,
             tintKeepShading: source.tintKeepShading,
-            crazy: source.crazy
+            crazy: source.crazy,
+            crazy2: source.crazy2,
+            crazyBrightness: source.crazyBrightness
         }));
 
         if (typeof presetData.scaleSpeed !== "undefined") {
@@ -2779,7 +2802,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         syncImagesPickerFromBrush(importedBrush);
-        syncImageBrushCrazyOptions(!!importedBrush.crazy);
+        syncImageBrushCrazyOptions(!!(importedBrush.crazy || importedBrush.crazy2));
         notifyMessage("Gallery preset imported.", "success");
     }
 
@@ -2890,6 +2913,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function applyTotallyCrazyImageBrushPreset() {
         var crazyBrush = setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
             crazy: true,
+            crazy2: false,
             colorize: false,
             tintKeepShading: false,
             useRealSize: false,
@@ -2929,6 +2953,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
         if (appImagesPicker.setCrazy) {
             appImagesPicker.setCrazy(!!normalizedBrush.crazy, true);
+        }
+        if (appImagesPicker.setCrazy2) {
+            appImagesPicker.setCrazy2(!!normalizedBrush.crazy2, true);
+        }
+        if (appImagesPicker.setCrazyBrightness) {
+            appImagesPicker.setCrazyBrightness(normalizedBrush.crazyBrightness || 0, true);
         }
         if (appImagesPicker.setFrontColor) {
             appImagesPicker.setFrontColor(getFrontColor());
@@ -3008,7 +3038,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             useRealSize: !!current.useRealSize,
             colorize: !!current.colorize,
             tintKeepShading: !!current.tintKeepShading,
-            crazy: !!current.crazy
+            crazy: !!current.crazy,
+            crazy2: !!current.crazy2,
+            crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness)
         };
     }
 
@@ -3208,7 +3240,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             useRealSize: useRealSize,
             colorize: !!normalized.colorize,
             tintKeepShading: !!normalized.tintKeepShading,
-            crazy: !!normalized.crazy,
+            crazy: !!normalized.crazy && !normalized.crazy2,
+            crazy2: !!normalized.crazy2,
+            crazyBrightness: normalizeImageBrushCrazyBrightness(normalized.crazyBrightness),
             image: null
         };
     }
@@ -3231,6 +3265,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return Math.max(1, Math.min(10, numericSpeed));
+    }
+
+    function normalizeImageBrushCrazyBrightness(value) {
+        var brightness = parseInt(value, 10);
+
+        if (isNaN(brightness)) {
+            brightness = 0;
+        }
+
+        return Math.max(-100, Math.min(100, brightness));
     }
 
     function syncImageBrushCrazyOptions(enabled) {

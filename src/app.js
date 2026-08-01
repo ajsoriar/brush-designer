@@ -591,7 +591,8 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             global.AppOpenWindows.setCurrentImageBrush(Object.assign({}, imageBrush, {
                 colorize: false,
                 tintKeepShading: false,
-                crazy: true
+                crazy: true,
+                crazy2: false
             }));
         }
 

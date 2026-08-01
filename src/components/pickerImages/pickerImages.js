@@ -17,6 +17,8 @@
         colorize: false,
         tintKeepShading: false,
         crazy: false,
+        crazy2: false,
+        crazyBrightness: 0,
         flipVertical: false,
         flipHorizontal: false,
         grayscale: false,
@@ -34,6 +36,8 @@
         maxImageAngle: 360,
         minAutoRotateSpeed: 1,
         maxAutoRotateSpeed: 10,
+        minCrazyBrightness: -100,
+        maxCrazyBrightness: 100,
         autoloadAllGalleries: false,
         autoloadDefault: true,
         onImageSelected: null,
@@ -42,6 +46,8 @@
         onColorizeChange: null,
         onTintKeepShadingChange: null,
         onCrazyChange: null,
+        onCrazy2Change: null,
+        onCrazyBrightnessChange: null,
         onFlipVerticalChange: null,
         onFlipHorizontalChange: null,
         onGrayscaleChange: null,
@@ -77,6 +83,14 @@
         var crazyControl = document.createElement("label");
         var crazyCheckbox = document.createElement("input");
         var crazyLabelText = document.createElement("span");
+        var crazy2Control = document.createElement("label");
+        var crazy2Checkbox = document.createElement("input");
+        var crazy2LabelText = document.createElement("span");
+        var crazyBrightnessControl = document.createElement("div");
+        var crazyBrightnessLabel = document.createElement("span");
+        var crazyBrightnessSlider = document.createElement("input");
+        var crazyBrightnessValue = document.createElement("span");
+        var crazyBrightnessResetButton = document.createElement("button");
         var colorizeSwatch = document.createElement("span");
         var sizeHint = document.createElement("div");
         var effectsControl = document.createElement("div");
@@ -190,6 +204,33 @@
         crazyControl.appendChild(crazyLabelText);
         realSizeControl.appendChild(crazyControl);
 
+        crazy2Control.className = "images-picker-crazy-control";
+        crazy2Checkbox.className = "images-picker-crazy-checkbox";
+        crazy2Checkbox.type = "radio";
+        crazy2Checkbox.name = colorModeGroupName;
+        crazy2LabelText.className = "images-picker-crazy-label";
+        crazy2LabelText.textContent = "Crazy 2";
+        crazy2Control.appendChild(crazy2Checkbox);
+        crazy2Control.appendChild(crazy2LabelText);
+        realSizeControl.appendChild(crazy2Control);
+
+        crazyBrightnessControl.className = "images-picker-crazy-brightness-control";
+        crazyBrightnessLabel.className = "images-picker-crazy-brightness-label";
+        crazyBrightnessLabel.textContent = "Crazy Brightness";
+        crazyBrightnessSlider.className = "images-picker-crazy-brightness-slider";
+        crazyBrightnessSlider.type = "range";
+        crazyBrightnessSlider.min = String(config.minCrazyBrightness);
+        crazyBrightnessSlider.max = String(config.maxCrazyBrightness);
+        crazyBrightnessSlider.step = "1";
+        crazyBrightnessValue.className = "images-picker-crazy-brightness-value";
+        crazyBrightnessResetButton.className = "images-picker-reset-button images-picker-crazy-brightness-reset";
+        crazyBrightnessResetButton.type = "button";
+        crazyBrightnessResetButton.textContent = "Reset";
+        crazyBrightnessControl.appendChild(crazyBrightnessLabel);
+        crazyBrightnessControl.appendChild(crazyBrightnessSlider);
+        crazyBrightnessControl.appendChild(crazyBrightnessValue);
+        crazyBrightnessControl.appendChild(crazyBrightnessResetButton);
+
         sizeHint.className = "images-picker-size-hint";
         sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
 
@@ -252,9 +293,9 @@
         angleAutoText.textContent = "auto";
         angleAutoControl.appendChild(angleAutoCheckbox);
         angleAutoControl.appendChild(angleAutoText);
-        angleResetButton.className = "images-picker-angle-reset";
+        angleResetButton.className = "images-picker-reset-button images-picker-angle-reset";
         angleResetButton.type = "button";
-        angleResetButton.textContent = "reset";
+        angleResetButton.textContent = "Reset";
         angleControl.appendChild(angleLabel);
         angleControl.appendChild(angleSlider);
         angleControl.appendChild(angleValue);
@@ -319,6 +360,12 @@
             crazyControl: crazyControl,
             crazyCheckbox: crazyCheckbox,
             crazyLabelText: crazyLabelText,
+            crazy2Control: crazy2Control,
+            crazy2Checkbox: crazy2Checkbox,
+            crazy2LabelText: crazy2LabelText,
+            crazyBrightnessControl: crazyBrightnessControl,
+            crazyBrightnessSlider: crazyBrightnessSlider,
+            crazyBrightnessValue: crazyBrightnessValue,
             colorizeSwatch: colorizeSwatch,
             sizeHint: sizeHint,
             effectsControl: effectsControl,
@@ -352,6 +399,8 @@
             colorize: !!config.colorize,
             tintKeepShading: !!config.tintKeepShading,
             crazy: !!config.crazy,
+            crazy2: !!config.crazy2,
+            crazyBrightness: normalizeCrazyBrightness(config.crazyBrightness, config),
             flipVertical: !!config.flipVertical,
             flipHorizontal: !!config.flipHorizontal,
             grayscale: !!config.grayscale,
@@ -382,6 +431,12 @@
             },
             setCrazy: function(value, skipCallback) {
                 setCrazy(component, config, value, skipCallback);
+            },
+            setCrazy2: function(value, skipCallback) {
+                setCrazy2(component, config, value, skipCallback);
+            },
+            setCrazyBrightness: function(value, skipCallback) {
+                setCrazyBrightness(component, config, value, skipCallback);
             },
             setFlipVertical: function(value, skipCallback) {
                 setFlipVertical(component, config, value, skipCallback);
@@ -446,6 +501,9 @@
                 if (realSizeControl.parentNode) {
                     realSizeControl.parentNode.removeChild(realSizeControl);
                 }
+                if (crazyBrightnessControl.parentNode) {
+                    crazyBrightnessControl.parentNode.removeChild(crazyBrightnessControl);
+                }
                 if (sizeHint.parentNode) {
                     sizeHint.parentNode.removeChild(sizeHint);
                 }
@@ -475,6 +533,10 @@
         setColorize(component, config, component.colorize, true);
         setTintKeepShading(component, config, component.tintKeepShading, true);
         setCrazy(component, config, component.crazy, true);
+        if (component.crazy2) {
+            setCrazy2(component, config, true, true);
+        }
+        setCrazyBrightness(component, config, component.crazyBrightness, true);
         setFlipVertical(component, config, component.flipVertical, true);
         setFlipHorizontal(component, config, component.flipHorizontal, true);
         setGrayscale(component, config, component.grayscale, true);
@@ -515,6 +577,18 @@
             setCrazy(component, config, !!crazyCheckbox.checked);
         });
 
+        crazy2Checkbox.addEventListener("change", function() {
+            setCrazy2(component, config, !!crazy2Checkbox.checked);
+        });
+
+        crazyBrightnessSlider.addEventListener("input", function() {
+            setCrazyBrightness(component, config, crazyBrightnessSlider.value);
+        });
+
+        crazyBrightnessResetButton.addEventListener("click", function() {
+            setCrazyBrightness(component, config, DEFAULTS.crazyBrightness);
+        });
+
         flipVerticalCheckbox.addEventListener("change", function() {
             setFlipVertical(component, config, !!flipVerticalCheckbox.checked);
         });
@@ -549,6 +623,7 @@
 
         container.appendChild(sizeControl);
         container.appendChild(realSizeControl);
+        container.appendChild(crazyBrightnessControl);
         container.appendChild(sizeHint);
         container.appendChild(effectsControl);
         container.appendChild(scaleSpeedControl);
@@ -2187,24 +2262,36 @@
         var nextColorize = !!value;
         var nextTintKeepShading = nextColorize ? false : component.tintKeepShading;
         var nextCrazy = nextColorize ? false : component.crazy;
+        var nextCrazy2 = nextColorize ? false : component.crazy2;
 
-        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback, nextCrazy2);
     }
 
     function setTintKeepShading(component, config, value, skipCallback) {
         var nextTintKeepShading = !!value;
         var nextColorize = nextTintKeepShading ? false : component.colorize;
         var nextCrazy = nextTintKeepShading ? false : component.crazy;
+        var nextCrazy2 = nextTintKeepShading ? false : component.crazy2;
 
-        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback, nextCrazy2);
     }
 
     function setCrazy(component, config, value, skipCallback) {
         var nextCrazy = !!value;
         var nextColorize = nextCrazy ? false : component.colorize;
         var nextTintKeepShading = nextCrazy ? false : component.tintKeepShading;
+        var nextCrazy2 = nextCrazy ? false : component.crazy2;
 
-        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback);
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback, nextCrazy2);
+    }
+
+    function setCrazy2(component, config, value, skipCallback) {
+        var nextCrazy2 = !!value;
+        var nextColorize = nextCrazy2 ? false : component.colorize;
+        var nextTintKeepShading = nextCrazy2 ? false : component.tintKeepShading;
+        var nextCrazy = nextCrazy2 ? false : component.crazy;
+
+        setColorModes(component, config, nextColorize, nextTintKeepShading, nextCrazy, skipCallback, nextCrazy2);
     }
 
     function setFlipVertical(component, config, value, skipCallback) {
@@ -2260,22 +2347,27 @@
         );
     }
 
-    function setColorModes(component, config, colorizeValue, tintKeepShadingValue, crazyValue, skipCallback) {
+    function setColorModes(component, config, colorizeValue, tintKeepShadingValue, crazyValue, skipCallback, crazy2Value) {
         var nextColorize = !!colorizeValue;
         var nextTintKeepShading = !!tintKeepShadingValue;
         var nextCrazy = !!crazyValue;
+        var nextCrazy2 = !!crazy2Value;
         var colorizeChanged = component.colorize !== nextColorize;
         var tintChanged = component.tintKeepShading !== nextTintKeepShading;
         var crazyChanged = component.crazy !== nextCrazy;
-        var isNone = !nextColorize && !nextTintKeepShading && !nextCrazy;
+        var crazy2Changed = component.crazy2 !== nextCrazy2;
+        var isNone = !nextColorize && !nextTintKeepShading && !nextCrazy && !nextCrazy2;
 
         component.colorize = nextColorize;
         component.tintKeepShading = nextTintKeepShading;
         component.crazy = nextCrazy;
+        component.crazy2 = nextCrazy2;
         component.colorizeCheckbox.checked = component.colorize;
         component.tintCheckbox.checked = component.tintKeepShading;
         component.crazyCheckbox.checked = component.crazy;
+        component.crazy2Checkbox.checked = component.crazy2;
         component.noneRadio.checked = isNone;
+        component.crazyBrightnessControl.style.display = component.crazy || component.crazy2 ? "flex" : "none";
 
         if (!skipCallback && colorizeChanged && typeof config.onColorizeChange === "function") {
             config.onColorizeChange(component.colorize, component);
@@ -2287,6 +2379,23 @@
 
         if (!skipCallback && crazyChanged && typeof config.onCrazyChange === "function") {
             config.onCrazyChange(component.crazy, component);
+        }
+
+        if (!skipCallback && crazy2Changed && typeof config.onCrazy2Change === "function") {
+            config.onCrazy2Change(component.crazy2, component);
+        }
+    }
+
+    function setCrazyBrightness(component, config, value, skipCallback) {
+        var normalizedBrightness = normalizeCrazyBrightness(value, config);
+
+        component.crazyBrightness = normalizedBrightness;
+        component.crazyBrightnessSlider.value = String(normalizedBrightness);
+        component.crazyBrightnessValue.textContent = normalizedBrightness > 0 ?
+            "+" + normalizedBrightness : String(normalizedBrightness);
+
+        if (!skipCallback && typeof config.onCrazyBrightnessChange === "function") {
+            config.onCrazyBrightnessChange(normalizedBrightness, component);
         }
     }
 
@@ -2511,6 +2620,8 @@
             colorize: component.colorize,
             tintKeepShading: component.tintKeepShading,
             crazy: component.crazy,
+            crazy2: component.crazy2,
+            crazyBrightness: component.crazyBrightness,
             library: slug,
             order: meta && meta.order ? meta.order : 0
         }, component);
@@ -2570,6 +2681,16 @@
         }
 
         return Math.max(min, Math.min(max, numericSpeed));
+    }
+
+    function normalizeCrazyBrightness(value, config) {
+        var brightness = parseInt(value, 10);
+
+        if (isNaN(brightness)) {
+            brightness = DEFAULTS.crazyBrightness;
+        }
+
+        return Math.max(config.minCrazyBrightness, Math.min(config.maxCrazyBrightness, brightness));
     }
 
     function normalizeImageAngle(angle, config) {

@@ -6259,15 +6259,32 @@
         var colorize = !!(brush && brush.colorize);
         var tintKeepShading = !!(brush && brush.tintKeepShading);
         var crazy = !!(brush && brush.crazy);
-        var paintColor = crazy ? (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) : getCurrentPaintColor(board);
+        var crazy2 = !!(brush && brush.crazy2);
+        var paintColor = crazy || crazy2 ?
+            (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) :
+            getCurrentPaintColor(board);
 
         if (image && image.complete && image.naturalWidth) {
             if (tintKeepShading) {
                 sourceImage = getTintedBrushKeepShading(image, dims.sourceWidth, dims.sourceHeight, paintColor);
             } else if (colorize) {
                 sourceImage = getTintedBrush(image, dims.sourceWidth, dims.sourceHeight, paintColor);
+            } else if (crazy2) {
+                sourceImage = getCrazy2TintedImageBrush(
+                    image,
+                    dims.sourceWidth,
+                    dims.sourceHeight,
+                    paintColor,
+                    brush.crazyBrightness
+                );
             } else if (crazy) {
-                sourceImage = getTintedBrushKeepShading(image, dims.sourceWidth, dims.sourceHeight, paintColor);
+                sourceImage = getCrazyTintedImageBrush(
+                    image,
+                    dims.sourceWidth,
+                    dims.sourceHeight,
+                    paintColor,
+                    brush.crazyBrightness
+                );
             }
 
             if (angle !== 0) {
@@ -6910,6 +6927,235 @@
 
         context.putImageData(imageData, 0, 0);
         return canvas;
+    }
+
+    // Images Picker Crazy mode treats the darkest source pixels as the Crazy
+    // base color and uses source brightness only to create lighter shades of
+    // that same color. This is intentionally separate from the shared Crazy
+    // color generator and from the regular tint shading algorithm.
+    function getCrazyTintedImageBrush(brush, width, height, color, brightness) {
+        var canvas = document.createElement("canvas");
+        var context;
+        var tint = getRgb(color);
+        var imageData;
+        var data;
+        var i;
+        var sourceIntensity;
+        var highlightAmount;
+        var highlightStrength = 0.65;
+        var brightnessAdjustment = parseFloat(brightness) / 100;
+        var red;
+        var green;
+        var blue;
+
+        if (isNaN(brightnessAdjustment)) {
+            brightnessAdjustment = 0;
+        }
+        brightnessAdjustment = Math.max(-1, Math.min(1, brightnessAdjustment));
+
+        if (!tint) {
+            return getTintedBrush(brush, width, height, color);
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        context = canvas.getContext("2d");
+        context.drawImage(brush, 0, 0, width, height);
+        imageData = context.getImageData(0, 0, width, height);
+        data = imageData.data;
+
+        for (i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) {
+                continue;
+            }
+
+            sourceIntensity = Math.max(data[i], data[i + 1], data[i + 2]) / 255;
+            highlightAmount = sourceIntensity * highlightStrength;
+            red = tint.r + ((255 - tint.r) * highlightAmount);
+            green = tint.g + ((255 - tint.g) * highlightAmount);
+            blue = tint.b + ((255 - tint.b) * highlightAmount);
+            data[i] = Math.round(adjustCrazyImageBrightness(red, brightnessAdjustment));
+            data[i + 1] = Math.round(adjustCrazyImageBrightness(green, brightnessAdjustment));
+            data[i + 2] = Math.round(adjustCrazyImageBrightness(blue, brightnessAdjustment));
+        }
+
+        context.putImageData(imageData, 0, 0);
+        return canvas;
+    }
+
+    function adjustCrazyImageBrightness(channel, adjustment) {
+        if (adjustment < 0) {
+            return channel * (1 + adjustment);
+        }
+
+        return channel + ((255 - channel) * adjustment);
+    }
+
+    function getCrazy2TintedImageBrush(brush, width, height, color, brightness) {
+        var canvas = document.createElement("canvas");
+        var context;
+        var tint = getRgb(color);
+        var imageData;
+        var data;
+        var histogram = new Array(256).fill(0);
+        var visiblePixelCount = 0;
+        var lowLuminance;
+        var highLuminance;
+        var luminanceRange;
+        var tintHsl;
+        var darkLightness;
+        var brightnessAdjustment = parseFloat(brightness) / 100;
+        var i;
+        var luminance;
+        var tone;
+        var contrastTone;
+        var middleWeight;
+        var saturation;
+        var lightness;
+        var rgb;
+
+        if (!tint) {
+            return getTintedBrush(brush, width, height, color);
+        }
+
+        if (isNaN(brightnessAdjustment)) {
+            brightnessAdjustment = 0;
+        }
+        brightnessAdjustment = Math.max(-1, Math.min(1, brightnessAdjustment));
+
+        canvas.width = width;
+        canvas.height = height;
+        context = canvas.getContext("2d");
+        context.drawImage(brush, 0, 0, width, height);
+        imageData = context.getImageData(0, 0, width, height);
+        data = imageData.data;
+
+        for (i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) {
+                continue;
+            }
+
+            luminance = getPixelLuminance(data[i], data[i + 1], data[i + 2]);
+            histogram[luminance] += 1;
+            visiblePixelCount += 1;
+        }
+
+        if (!visiblePixelCount) {
+            return canvas;
+        }
+
+        lowLuminance = getHistogramPercentile(histogram, visiblePixelCount, 0.01);
+        highLuminance = getHistogramPercentile(histogram, visiblePixelCount, 0.99);
+        luminanceRange = Math.max(1, highLuminance - lowLuminance);
+        tintHsl = rgbToHsl(tint.r, tint.g, tint.b);
+        darkLightness = Math.min(0.35, lowLuminance / 255);
+
+        for (i = 0; i < data.length; i += 4) {
+            if (data[i + 3] === 0) {
+                continue;
+            }
+
+            luminance = getPixelLuminance(data[i], data[i + 1], data[i + 2]);
+            tone = Math.max(0, Math.min(1, (luminance - lowLuminance) / luminanceRange));
+            contrastTone = Math.max(0, Math.min(1, ((tone - 0.5) * 1.12) + 0.5));
+            middleWeight = 4 * contrastTone * (1 - contrastTone);
+            saturation = Math.min(1, tintHsl.s + ((1 - tintHsl.s) * 0.35 * middleWeight));
+            saturation *= 1 - (0.75 * contrastTone * contrastTone);
+            lightness = darkLightness + ((0.94 - darkLightness) * contrastTone);
+            rgb = hslToRgb(tintHsl.h, saturation, lightness);
+            data[i] = Math.round(adjustCrazyImageBrightness(rgb.r, brightnessAdjustment));
+            data[i + 1] = Math.round(adjustCrazyImageBrightness(rgb.g, brightnessAdjustment));
+            data[i + 2] = Math.round(adjustCrazyImageBrightness(rgb.b, brightnessAdjustment));
+        }
+
+        context.putImageData(imageData, 0, 0);
+        return canvas;
+    }
+
+    function getPixelLuminance(red, green, blue) {
+        return Math.max(0, Math.min(255, Math.round(
+            (0.2126 * red) + (0.7152 * green) + (0.0722 * blue)
+        )));
+    }
+
+    function getHistogramPercentile(histogram, total, percentile) {
+        var target = Math.max(1, Math.ceil(total * percentile));
+        var count = 0;
+        var i;
+
+        for (i = 0; i < histogram.length; i += 1) {
+            count += histogram[i];
+            if (count >= target) {
+                return i;
+            }
+        }
+
+        return histogram.length - 1;
+    }
+
+    function rgbToHsl(red, green, blue) {
+        var r = red / 255;
+        var g = green / 255;
+        var b = blue / 255;
+        var max = Math.max(r, g, b);
+        var min = Math.min(r, g, b);
+        var delta = max - min;
+        var hue = 0;
+        var saturation = 0;
+        var lightness = (max + min) / 2;
+
+        if (delta !== 0) {
+            saturation = delta / (1 - Math.abs((2 * lightness) - 1));
+            if (max === r) {
+                hue = 60 * (((g - b) / delta) % 6);
+            } else if (max === g) {
+                hue = 60 * (((b - r) / delta) + 2);
+            } else {
+                hue = 60 * (((r - g) / delta) + 4);
+            }
+        }
+
+        if (hue < 0) {
+            hue += 360;
+        }
+
+        return { h: hue, s: saturation, l: lightness };
+    }
+
+    function hslToRgb(hue, saturation, lightness) {
+        var chroma = (1 - Math.abs((2 * lightness) - 1)) * saturation;
+        var section = hue / 60;
+        var secondary = chroma * (1 - Math.abs((section % 2) - 1));
+        var offset = lightness - (chroma / 2);
+        var red = 0;
+        var green = 0;
+        var blue = 0;
+
+        if (section < 1) {
+            red = chroma;
+            green = secondary;
+        } else if (section < 2) {
+            red = secondary;
+            green = chroma;
+        } else if (section < 3) {
+            green = chroma;
+            blue = secondary;
+        } else if (section < 4) {
+            green = secondary;
+            blue = chroma;
+        } else if (section < 5) {
+            red = secondary;
+            blue = chroma;
+        } else {
+            red = chroma;
+            blue = secondary;
+        }
+
+        return {
+            r: (red + offset) * 255,
+            g: (green + offset) * 255,
+            b: (blue + offset) * 255
+        };
     }
 
     function paintShape(board, fromPoint, toPoint) {
