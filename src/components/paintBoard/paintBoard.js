@@ -2020,6 +2020,8 @@
     }
 
     function restoreBoardSnapshot(board, snapshot) {
+        var companionContext;
+
         if (!snapshot || !snapshot.imageData) {
             return false;
         }
@@ -2046,9 +2048,16 @@
         board.canvas.style.width = snapshot.width + "px";
         board.canvas.style.height = snapshot.height + "px";
         updateBoardRulesSize(board, snapshot.width, snapshot.height);
-        refreshLayerMasks(board);
         clearSelection(board);
         board.context.putImageData(snapshot.imageData, 0, 0);
+
+        if (snapshot.companionCanvas && snapshot.companionSnapshot) {
+            companionContext = snapshot.companionCanvas.getContext("2d");
+            companionContext.clearRect(0, 0, snapshot.companionCanvas.width, snapshot.companionCanvas.height);
+            companionContext.drawImage(snapshot.companionSnapshot, 0, 0);
+        }
+
+        refreshLayerMasks(board);
         return true;
     }
 
@@ -3583,6 +3592,10 @@
     function getPointerSelectionSourceFillColor(board) {
         var activeLayer = getActiveLayer(board);
 
+        if (board && board.activePaintTarget === "mask") {
+            return "#ffffff";
+        }
+
         if (!activeLayer || !activeLayer.background) {
             return null;
         }
@@ -3716,6 +3729,11 @@
                     board.selectionMove.linkedCompanionSnapshot = copyCanvas(linkedCompanionCanvas);
                     board.selectionMove.linkedCompanionIsMask =
                         linkedCompanionCanvas.getAttribute("data-paint-target") === "mask";
+
+                    if (board.pendingUndoSnapshot) {
+                        board.pendingUndoSnapshot.companionCanvas = linkedCompanionCanvas;
+                        board.pendingUndoSnapshot.companionSnapshot = board.selectionMove.linkedCompanionSnapshot;
+                    }
                 }
             }
         }
@@ -3744,6 +3762,9 @@
                 board.context.drawImage(move.baseCanvas, 0, 0);
                 board.context.drawImage(move.selectionPixelsCanvas, offsetX, offsetY);
                 moveLinkedPointerCompanion(board, move, offsetX, offsetY);
+                if (board.activePaintTarget === "mask") {
+                    scheduleActiveLayerMaskRefresh(board, true);
+                }
                 move.moved = true;
             }
             return;
@@ -3826,6 +3847,15 @@
             move.linkedCompanionCanvas.width,
             move.linkedCompanionCanvas.height
         );
+        if (move.linkedCompanionIsMask) {
+            context.fillStyle = "#ffffff";
+            context.fillRect(
+                0,
+                0,
+                move.linkedCompanionCanvas.width,
+                move.linkedCompanionCanvas.height
+            );
+        }
         context.drawImage(move.linkedCompanionSnapshot, offsetX, offsetY);
         if (move.linkedCompanionIsMask || board.activePaintTarget === "mask") {
             scheduleActiveLayerMaskRefresh(board, true);
