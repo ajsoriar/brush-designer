@@ -2392,6 +2392,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     crazyBrightness: brightness
                 }));
             },
+            onDeleteImage: function() {
+                removeCurrentImageBrushImage();
+            },
             onScaleSpeedChange: function(speed) {
                 setCurrentImageBrushScaleSpeed(speed);
             },
@@ -3288,6 +3291,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         if (enabled) {
             if (typeof api.setOptions === "function") {
                 api.setOptions({ active: true });
+            }
+
+            if (global.App && global.App.memory) {
+                global.App.memory.rainbowCrazyMode = true;
             }
 
             if (!isCrazy2) {

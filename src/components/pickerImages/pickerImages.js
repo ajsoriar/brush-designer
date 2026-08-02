@@ -48,6 +48,7 @@
         onCrazyChange: null,
         onCrazy2Change: null,
         onCrazyBrightnessChange: null,
+        onDeleteImage: null,
         onFlipVerticalChange: null,
         onFlipHorizontalChange: null,
         onGrayscaleChange: null,
@@ -413,6 +414,7 @@
             paintToolChangeHandler: null,
             libraryTabData: {},
             selectedImage: null,
+            imageContextMenu: null,
             onImageSelected: config.onImageSelected,
             getBrushSize: function() {
                 return component.brushSize;
@@ -492,6 +494,10 @@
             destroy: function() {
                 unbindPaintToolRotationSync(component);
                 stopAutoRotate(component);
+                if (component.imageContextMenu && component.imageContextMenu.destroy) {
+                    component.imageContextMenu.destroy();
+                    component.imageContextMenu = null;
+                }
                 if (bodyTabs && bodyTabs.destroy) {
                     bodyTabs.destroy();
                 }
@@ -631,6 +637,8 @@
         container.appendChild(rotateSpeedControl);
         container.appendChild(preview);
         container.appendChild(element);
+
+        initImageContextMenu(component, config);
 
         refreshLayout(component, config);
 
@@ -1081,6 +1089,16 @@
     function loadDroppedLibrary(component, config, panel, slug, file) {
         var status = document.createElement("div");
 
+        if (isJsonLibraryFile(file)) {
+            addDroppedLibraryTab(component, config, "", file, {
+                onError: function(error) {
+                    renderLibraryLoadError(component, config, panel, slug);
+                    console.error(error);
+                }
+            });
+            return;
+        }
+
         panel.innerHTML = "";
         status.className = "images-picker-library-status";
         status.textContent = "Loading...";
@@ -1175,7 +1193,7 @@
 
         files = dataTransfer.files;
         if (files && files.length) {
-            return /\.txt$/i.test((files[0] && files[0].name) || "");
+            return isLibraryFile(files[0]);
         }
 
         items = dataTransfer.items || [];
@@ -1186,13 +1204,13 @@
                 continue;
             }
 
-            if (item.type === "text/plain") {
+            if (item.type === "text/plain" || item.type === "application/json") {
                 return true;
             }
 
             if (typeof item.getAsFile === "function") {
                 file = item.getAsFile();
-                if (file && /\.txt$/i.test(file.name || "")) {
+                if (isLibraryFile(file)) {
                     return true;
                 }
             }
@@ -1228,11 +1246,19 @@
         var files = event.dataTransfer && event.dataTransfer.files;
         var file = files && files[0];
 
-        if (!file || !/\.txt$/i.test(file.name || "")) {
+        if (!isLibraryFile(file)) {
             return null;
         }
 
         return file;
+    }
+
+    function isLibraryFile(file) {
+        return !!file && /\.(txt|json)$/i.test(file.name || "");
+    }
+
+    function isJsonLibraryFile(file) {
+        return !!file && /\.json$/i.test(file.name || "");
     }
 
     function isImageFileDrag(event) {
@@ -1299,8 +1325,9 @@
         var tabData;
         var parsed;
         var image = new Image();
-        var objectUrl;
+        var reader = new FileReader();
         var maxSize = 1024;
+        var sourceDataUrl = "";
 
         function fail(message) {
             notifyMessage(message, "error");
@@ -1336,8 +1363,6 @@
             parsed.images = [];
         }
 
-        objectUrl = URL.createObjectURL(file);
-
         image.onload = function() {
             var width = image.naturalWidth || image.width || 0;
             var height = image.naturalHeight || image.height || 0;
@@ -1346,8 +1371,6 @@
             var selectedRect;
             var refreshedList;
             var selectedItem;
-
-            URL.revokeObjectURL(objectUrl);
 
             if (!width || !height) {
                 fail("Unable to read dropped image size.");
@@ -1366,7 +1389,9 @@
                 h: height,
                 top: 0,
                 imageElement: image,
-                name: file.name || ("Image " + nextOrder)
+                name: file.name || ("Image " + nextOrder),
+                dataUrl: sourceDataUrl,
+                fileType: getImageFileType(file, sourceDataUrl)
             });
             selectedMeta = parsed.images[parsed.images.length - 1];
             selectedRect = {
@@ -1398,11 +1423,49 @@
         };
 
         image.onerror = function() {
-            URL.revokeObjectURL(objectUrl);
             fail("Unable to load dropped image.");
         };
 
-        image.src = objectUrl;
+        reader.onload = function() {
+            sourceDataUrl = typeof reader.result === "string" ? reader.result : "";
+            if (!sourceDataUrl) {
+                fail("Unable to read dropped image.");
+                return;
+            }
+            image.src = sourceDataUrl;
+        };
+        reader.onerror = function() {
+            fail("Unable to read dropped image.");
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function getImageFileType(file, dataUrl) {
+        var fileName = file && file.name ? file.name : "";
+        var mimeType = file && file.type ? file.type : "";
+        var extensionMatch = fileName.match(/\.([a-z0-9]+)$/i);
+        var dataUrlMatch;
+        var type = extensionMatch ? extensionMatch[1].toLowerCase() : "";
+
+        if (!type && mimeType) {
+            type = mimeType.replace(/^image\//i, "").toLowerCase();
+        }
+        if (!type && dataUrl) {
+            dataUrlMatch = String(dataUrl).match(/^data:image\/([^;,]+)/i);
+            type = dataUrlMatch ? dataUrlMatch[1].toLowerCase() : "";
+        }
+
+        if (type === "svg+xml") {
+            return "svg";
+        }
+        if (type === "jpg" || type === "pjpeg") {
+            return "jpeg";
+        }
+        if (type === "x-ms-bmp") {
+            return "bmp";
+        }
+
+        return type || "png";
     }
 
     function removeSelectedImageFromActiveTab(component, config, options) {
@@ -1498,6 +1561,23 @@
     function addDroppedLibraryTab(component, config, containerId, file, options) {
         var handlers = options || {};
 
+        if (isJsonLibraryFile(file)) {
+            return file.text()
+                .then(function(content) {
+                    return JSON.parse(content);
+                })
+                .then(function(libraryData) {
+                    return addLibraryDataAsTab(component, config, containerId, libraryData, handlers);
+                })
+                .catch(function(error) {
+                    console.error("Could not load dropped gallery JSON", error);
+                    if (typeof handlers.onError === "function") {
+                        handlers.onError(error);
+                    }
+                    return null;
+                });
+        }
+
         return ensureSpriteLibraryTxtLoader()
             .then(function(loader) {
                 if (!loader || typeof loader.loadSpriteFromTxtContent !== "function") {
@@ -1589,7 +1669,9 @@
                         h: height || image.naturalHeight || image.height || 0,
                         top: 0,
                         imageElement: image,
-                        name: name
+                        name: name,
+                        dataUrl: dataUrl,
+                        fileType: String(item && item.fileType || getImageFileType(null, dataUrl)).toLowerCase()
                     };
                 })
                 .catch(function() {
@@ -1676,6 +1758,7 @@
             var h = parseInt(meta && meta.h, 10) || 0;
             var top = meta && typeof meta.top === "number" ? parseInt(meta.top, 10) : runningTop;
             var sourceImage = meta && meta.imageElement ? meta.imageElement : parsed.imageElement;
+            var originalDataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
             var canvas;
             var context;
 
@@ -1683,6 +1766,18 @@
                 if (!(meta && meta.imageElement)) {
                     runningTop += h;
                 }
+                return;
+            }
+
+            if (originalDataUrl) {
+                payloadImages.push({
+                    order: index + 1,
+                    name: String(meta && meta.name || ("Image " + (index + 1))),
+                    width: w,
+                    height: h,
+                    fileType: String(meta.fileType || getImageFileType(null, originalDataUrl)).toLowerCase(),
+                    dataUrl: originalDataUrl
+                });
                 return;
             }
 
@@ -1710,6 +1805,7 @@
                 name: String(meta && meta.name || ("Image " + (index + 1))),
                 width: w,
                 height: h,
+                fileType: "png",
                 dataUrl: canvas.toDataURL("image/png")
             });
         });
@@ -1880,12 +1976,48 @@
                     selectThumb(component, list, li, sourceImage, thumb, meta, slug);
                     notifyImageSelected(component, config, sourceImage, thumb, meta, slug);
                 });
+                li.addEventListener("contextmenu", function(event) {
+                    event.preventDefault();
+                    selectThumb(component, list, li, sourceImage, thumb, meta, slug);
+                    notifyImageSelected(component, config, sourceImage, thumb, meta, slug);
+                    if (component.imageContextMenu && component.imageContextMenu.open) {
+                        component.imageContextMenu.open(event.clientX, event.clientY);
+                    }
+                });
             }
 
             list.appendChild(li);
         });
 
         return list;
+    }
+
+    function initImageContextMenu(component, config) {
+        if (!global.AppMenu || component.imageContextMenu) {
+            return;
+        }
+
+        component.imageContextMenu = global.AppMenu({
+            id: component.id + "-image-context-menu",
+            containerId: component.id,
+            variant: "context",
+            ariaLabel: "Image actions",
+            definition: {
+                menus: [{
+                    items: [{ label: "Delete Image", action: "deleteImage" }]
+                }]
+            },
+            actions: {
+                deleteImage: function() {
+                    if (typeof config.onDeleteImage === "function") {
+                        config.onDeleteImage(component);
+                        return;
+                    }
+
+                    removeSelectedImageFromActiveTab(component, config, {});
+                }
+            }
+        });
     }
 
     function storeTabLibraryData(component, tabId, parsed, slug) {
@@ -2583,6 +2715,8 @@
         var w;
         var h;
         var onImageSelected;
+        var originalDataUrl;
+        var hasEffects;
 
         onImageSelected = component && component.onImageSelected;
 
@@ -2593,6 +2727,37 @@
         w = Math.max(1, parseInt(rect.w, 10) || 0);
         h = Math.max(1, parseInt(rect.h, 10) || 0);
         if (!w || !h) {
+            return;
+        }
+
+        // A standalone dropped image (not cropped from a shared sprite sheet) keeps its
+        // original dataUrl on meta. When no baked-in effect is needed, pass that source
+        // through untouched instead of rasterizing it onto a canvas: for vector sources
+        // (SVG) this is what lets paintBoard.js render crisply at any brush size, since
+        // baking it down to a raster here would permanently cap its resolution.
+        originalDataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
+        hasEffects = !!(component.flipVertical || component.flipHorizontal || component.grayscale);
+
+        if (originalDataUrl && !hasEffects) {
+            onImageSelected({
+                dataUrl: originalDataUrl,
+                fileType: String(meta.fileType || getImageFileType(null, originalDataUrl)).toLowerCase(),
+                width: w,
+                height: h,
+                size: component.brushSize,
+                angle: component.imageAngle,
+                flipVertical: component.flipVertical,
+                flipHorizontal: component.flipHorizontal,
+                grayscale: component.grayscale,
+                useRealSize: component.useRealSize,
+                colorize: component.colorize,
+                tintKeepShading: component.tintKeepShading,
+                crazy: component.crazy,
+                crazy2: component.crazy2,
+                crazyBrightness: component.crazyBrightness,
+                library: slug,
+                order: meta && meta.order ? meta.order : 0
+            }, component);
             return;
         }
 
@@ -2609,6 +2774,7 @@
 
         onImageSelected({
             dataUrl: canvas.toDataURL("image/png"),
+            fileType: "png",
             width: w,
             height: h,
             size: component.brushSize,
