@@ -579,22 +579,9 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     }
 
     function applyCrazyPresetAcrossTools() {
-        var imageBrush;
         var randomLinesBrush;
         var randomLinesDesigner;
         var simpleColorPickerApi;
-
-        if (global.AppOpenWindows &&
-                typeof global.AppOpenWindows.getCurrentImageBrush === "function" &&
-                typeof global.AppOpenWindows.setCurrentImageBrush === "function") {
-            imageBrush = global.AppOpenWindows.getCurrentImageBrush() || {};
-            global.AppOpenWindows.setCurrentImageBrush(Object.assign({}, imageBrush, {
-                colorize: false,
-                tintKeepShading: false,
-                crazy: true,
-                crazy2: false
-            }));
-        }
 
         simpleColorPickerApi = global.AppOpenWindows && global.AppOpenWindows.getSimpleColorPickerApi ?
             global.AppOpenWindows.getSimpleColorPickerApi() :
