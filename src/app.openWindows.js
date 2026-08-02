@@ -2373,27 +2373,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     useRealSize: !!useRealSize
                 }));
             },
-            onColorizeChange: function(colorize) {
-                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
-                    colorize: !!colorize
-                }));
+            onColorizeChange: function(colorize, picker) {
+                syncColorModesFromPicker(picker);
             },
-            onTintKeepShadingChange: function(tintKeepShading) {
-                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
-                    tintKeepShading: !!tintKeepShading
-                }));
+            onTintKeepShadingChange: function(tintKeepShading, picker) {
+                syncColorModesFromPicker(picker);
             },
             onCrazyChange: function(crazy, picker) {
-                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
-                    crazy: !!crazy
-                }));
-                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)));
+                syncColorModesFromPicker(picker);
+                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)), !!(picker && picker.crazy2));
             },
             onCrazy2Change: function(crazy2, picker) {
-                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
-                    crazy2: !!crazy2
-                }));
-                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)));
+                syncColorModesFromPicker(picker);
+                syncImageBrushCrazyOptions(!!(picker && (picker.crazy || picker.crazy2)), !!(picker && picker.crazy2));
             },
             onCrazyBrightnessChange: function(brightness) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
@@ -2802,7 +2794,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         syncImagesPickerFromBrush(importedBrush);
-        syncImageBrushCrazyOptions(!!(importedBrush.crazy || importedBrush.crazy2));
+        syncImageBrushCrazyOptions(!!(importedBrush.crazy || importedBrush.crazy2), !!importedBrush.crazy2);
         notifyMessage("Gallery preset imported.", "success");
     }
 
@@ -2927,7 +2919,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
         setCurrentImageBrushScaleSpeed(5);
         syncImagesPickerFromBrush(crazyBrush);
-        syncImageBrushCrazyOptions(true);
+        syncImageBrushCrazyOptions(true, false);
         notifyMessage("Totally crazy preset applied.", "success");
     }
 
@@ -3277,7 +3269,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         return Math.max(-100, Math.min(100, brightness));
     }
 
-    function syncImageBrushCrazyOptions(enabled) {
+    function syncColorModesFromPicker(picker) {
+        setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+            colorize: !!(picker && picker.colorize),
+            tintKeepShading: !!(picker && picker.tintKeepShading),
+            crazy: !!(picker && picker.crazy),
+            crazy2: !!(picker && picker.crazy2)
+        }));
+    }
+
+    function syncImageBrushCrazyOptions(enabled, isCrazy2) {
         var api = global.ToolsCrazyOptionsApi;
 
         if (!api) {
@@ -3285,14 +3286,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         if (enabled) {
-            if (typeof api.selectCrazyPreset === "function") {
-                api.selectCrazyPreset();
-            } else {
+            if (typeof api.setOptions === "function") {
+                api.setOptions({ active: true });
+            }
+
+            if (!isCrazy2) {
                 if (typeof api.applySetup === "function") {
                     api.applySetup("random-lines-crazy");
+                } else if (typeof api.selectCrazyPreset === "function") {
+                    api.selectCrazyPreset();
                 }
-                selectSimpleColorPickerFirstColumnCenterColor();
             }
+
+            selectSimpleColorPickerFirstColumnCenterColor();
             return;
         }
 
