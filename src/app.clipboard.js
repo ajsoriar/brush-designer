@@ -97,6 +97,42 @@
         });
     }
 
+    function readImageBlobFromClipboard() {
+        if (!canReadClipboard()) {
+            return Promise.resolve(null);
+        }
+
+        return global.navigator.clipboard.read().then(function(items) {
+            var imageBlob = getClipboardImageBlob(items);
+
+            return imageBlob ? Promise.resolve(imageBlob) : null;
+        });
+    }
+
+    function copyCanvasToClipboard(canvas) {
+        if (!canvas || !canvas.toBlob) {
+            return Promise.resolve(false);
+        }
+
+        return canvasToClipboardEntry(canvas).then(function(entry) {
+            addCopyHistoryEntry(entry);
+
+            if (!global.navigator.clipboard ||
+                !global.navigator.clipboard.write ||
+                !global.ClipboardItem) {
+                return false;
+            }
+
+            return global.navigator.clipboard.write([
+                new global.ClipboardItem({
+                    "image/png": entry.blob
+                })
+            ]).then(function() {
+                return true;
+            });
+        });
+    }
+
     function getCopyHistory() {
         return copyHistory.slice();
     }
@@ -411,9 +447,11 @@
 
     global.AppClipboard = {
         getNewDocumentInitialSize: getNewDocumentInitialSize,
+        readImageBlobFromClipboard: readImageBlobFromClipboard,
         pasteImageFromClipboard: pasteImageFromClipboard,
         copyBoardToClipboard: copyBoardToClipboard,
         copyMergedBoardToClipboard: copyMergedBoardToClipboard,
+        copyCanvasToClipboard: copyCanvasToClipboard,
         getCopyHistory: getCopyHistory,
         pasteCopyHistoryEntry: pasteCopyHistoryEntry
     };

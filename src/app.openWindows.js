@@ -2506,6 +2506,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                         items: [
                             { label: "Export", action: "imageExport" },
                             { label: "Import", action: "imageImport" },
+                            { label: "Paste in Gallery", action: "imagePasteInGallery" },
                             { label: "Save as...", action: "imageSaveAs" },
                             { label: "Remove", action: "imageRemove" }
                         ]
@@ -2537,6 +2538,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 },
                 imageImport: function() {
                     importCurrentImageBrushFromImageFile();
+                },
+                imagePasteInGallery: function() {
+                    if (appImagesPicker && typeof appImagesPicker.pasteImageFromClipboard === "function") {
+                        appImagesPicker.pasteImageFromClipboard();
+                    }
                 },
                 imageSaveAs: function() {
                     saveCurrentImageBrushAsWithPrompt();

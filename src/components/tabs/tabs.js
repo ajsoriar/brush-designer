@@ -134,6 +134,7 @@ import arrowIconUrl from "./arrow.svg";
             true
         );
 
+        container.innerHTML = "";
         container.appendChild(element);
 
         if (global.ResizeObserver) {

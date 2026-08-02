@@ -494,6 +494,23 @@
     width: 100%;
 }
 
+.images-picker-body-placeholder-message {
+    align-items: center;
+    box-sizing: border-box;
+    color: #666;
+    display: flex;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    height: 100%;
+    justify-content: center;
+    line-height: 1.5;
+    max-width: 100%;
+    padding: 16px;
+    text-align: center;
+    width: 100%;
+}
+
 .images-picker .tabs-header {
     flex-wrap: wrap;
     overflow-x: hidden;

@@ -479,6 +479,9 @@
             addImageFileToActiveTab: function(file, options) {
                 addDroppedImageToActiveTab(component, config, file, options || {});
             },
+            pasteImageFromClipboard: function() {
+                pasteClipboardImageIntoActiveGallery(component, config);
+            },
             addLibraryFileAsTab: function(file, options) {
                 return addDroppedLibraryTab(component, config, bodyPlaceholder.id, file, options || {});
             },
@@ -782,7 +785,17 @@
         component.bodyTabs = null;
         if (container) {
             container.innerHTML = "";
+            container.appendChild(renderEmptyBodyPlaceholder());
         }
+    }
+
+    function renderEmptyBodyPlaceholder() {
+        var placeholder = document.createElement("div");
+
+        placeholder.className = "images-picker-body-placeholder-message";
+        placeholder.textContent = "No galleries. Drag an image or image library here to create a new gallery.";
+
+        return placeholder;
     }
 
     function findDefaultTabId(tabs) {
@@ -2004,10 +2017,20 @@
             ariaLabel: "Image actions",
             definition: {
                 menus: [{
-                    items: [{ label: "Delete Image", action: "deleteImage" }]
+                    items: [
+                        { label: "Copy", action: "copyImage" },
+                        { label: "Paste", action: "pasteImage" },
+                        { label: "Delete Image", action: "deleteImage" }
+                    ]
                 }]
             },
             actions: {
+                copyImage: function() {
+                    copySelectedImageToClipboard(component);
+                },
+                pasteImage: function() {
+                    pasteClipboardImageIntoActiveGallery(component, config);
+                },
                 deleteImage: function() {
                     if (typeof config.onDeleteImage === "function") {
                         config.onDeleteImage(component);
@@ -2017,6 +2040,52 @@
                     removeSelectedImageFromActiveTab(component, config, {});
                 }
             }
+        });
+    }
+
+    function pasteClipboardImageIntoActiveGallery(component, config) {
+        if (!global.AppClipboard || !global.AppClipboard.readImageBlobFromClipboard) {
+            notifyMessage("Clipboard image access is not available.", "error");
+            return;
+        }
+
+        global.AppClipboard.readImageBlobFromClipboard().then(function(blob) {
+            var extension;
+            var file;
+
+            if (!blob) {
+                notifyMessage("The clipboard does not contain an image.", "error");
+                return;
+            }
+
+            extension = String(blob.type || "image/png").replace(/^image\//, "").replace("jpeg", "jpg");
+            file = new File([blob], "clipboard-image." + extension, {
+                type: blob.type || "image/png"
+            });
+            addDroppedImageToActiveTab(component, config, file, {
+                onAdded: function() {
+                    notifyMessage("Image pasted into the active gallery.");
+                }
+            });
+        }).catch(function(error) {
+            console.error("Could not paste gallery image", error);
+            notifyMessage("Unable to paste an image from the clipboard.", "error");
+        });
+    }
+
+    function copySelectedImageToClipboard(component) {
+        var canvas = buildSelectedImageCanvas(component);
+
+        if (!canvas || !global.AppClipboard || !global.AppClipboard.copyCanvasToClipboard) {
+            notifyMessage("Unable to copy the selected image.", "error");
+            return;
+        }
+
+        global.AppClipboard.copyCanvasToClipboard(canvas).then(function(copied) {
+            notifyMessage(copied ? "Image copied." : "Image added to clipboard history.");
+        }).catch(function(error) {
+            console.error("Could not copy gallery image", error);
+            notifyMessage("Unable to copy the selected image.", "error");
         });
     }
 
@@ -2216,8 +2285,22 @@
     }
 
     function buildPreviewAssetPayload(component, config) {
+        var canvas = buildSelectedImageCanvas(component);
+
+        if (!canvas) {
+            return null;
+        }
+
+        return {
+            dataUrl: canvas.toDataURL("image/png"),
+            width: canvas.width,
+            height: canvas.height,
+            name: "Preview " + canvas.width + "x" + canvas.height
+        };
+    }
+
+    function buildSelectedImageCanvas(component) {
         var selection = component && component.selectedImage;
-        var spriteImage;
         var rect;
         var canvas;
         var context;
@@ -2228,7 +2311,6 @@
             return null;
         }
 
-        spriteImage = selection.spriteImage;
         rect = selection.rect;
         width = Math.max(1, parseInt(rect.w, 10) || 0);
         height = Math.max(1, parseInt(rect.h, 10) || 0);
@@ -2247,14 +2329,8 @@
         }
 
         context.clearRect(0, 0, width, height);
-        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, width, height);
-
-        return {
-            dataUrl: canvas.toDataURL("image/png"),
-            width: width,
-            height: height,
-            name: "Preview " + width + "x" + height
-        };
+        drawSelectionWithEffects(component, context, selection.spriteImage, rect, 0, 0, width, height);
+        return canvas;
     }
 
     function isPreviewAssetDrag(event) {
