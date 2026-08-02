@@ -118,6 +118,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     var activeLayoutButton = null;
     var undoToolbarIconComponent = null;
     var svgExporterToolbarIconComponent = null;
+    var multipasteToolbarIconComponent = null;
     var fullscreenToolbarIconComponent = null;
 
     $(document).ready(function() {
@@ -125,6 +126,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         setupGlobalFileDropOpenImage();
         initUndoToolbarIconComponent();
         initSvgExporterToolbarIconComponent();
+        initMultipasteToolbarIconComponent();
         initFullscreenToolbarIconComponent();
         initAppMenuComponent();
         initPaintBoardContextMenu();
@@ -823,6 +825,33 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         } else {
             document.exitFullscreen();
         }
+    }
+
+    function initMultipasteToolbarIconComponent() {
+        if (!global.ToolsBarIcon) {
+            return;
+        }
+
+        multipasteToolbarIconComponent = global.ToolsBarIcon({
+            id: "multipaste-toolbar-icon",
+            containerId: "multipaste-toolbar-icon-container",
+            buttons: [
+                {
+                    id: "multipaste-toolbar-button",
+                    title: "Open Multi Paste",
+                    useDefaultSprite: true,
+                    spriteSrc: fullscreenSpriteUrl,
+                    text: "MULTI PASTE",
+                    onClick: function() {
+                        if (global.AppOpenWindows && typeof global.AppOpenWindows.openMultiPaste === "function") {
+                            global.AppOpenWindows.openMultiPaste();
+                        }
+                    }
+                }
+            ]
+        });
+
+        global.MultiPasteToolbarIconApi = multipasteToolbarIconComponent;
     }
 
     function initFullscreenToolbarIconComponent() {
