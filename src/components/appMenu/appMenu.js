@@ -226,6 +226,14 @@
             });
         }
 
+        function executeAction(action) {
+            if (typeof actions[action] === "function") {
+                return actions[action]();
+            }
+
+            return undefined;
+        }
+
         function flattenMenuGroups(def) {
             var flatItems = [];
 
@@ -268,6 +276,7 @@
                 element: element,
                 close: closeMenus,
                 setItemEnabled: setItemEnabled,
+                executeAction: executeAction,
                 destroy: function() {
                     document.removeEventListener("pointerdown", documentPointerDown, true);
                     if (element.parentNode) {
@@ -440,6 +449,7 @@
                 open: open,
                 close: close,
                 setItemEnabled: setItemEnabled,
+                executeAction: executeAction,
                 destroy: function() {
                     close();
                     document.removeEventListener("pointerdown", documentPointerDown, true);
@@ -477,7 +487,9 @@
                 element.style.left = left + "px";
                 element.style.top = top + "px";
 
-                focusFirstEnabledItem();
+                if (config.focusOnOpen !== false) {
+                    focusFirstEnabledItem();
+                }
             }
 
             function close(restoreFocus) {

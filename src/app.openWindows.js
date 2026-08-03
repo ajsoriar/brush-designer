@@ -14,6 +14,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     var appBrushWidthPicker = null;
     var appPaintTools = null;
     var appLayersPanel = null;
+    var appLayersContextMenu = null;
+    var appLayersContextMenuSelectionHandler = null;
     var appStarGenerator = null;
     var appBrushDesigner2 = null;
     var appRetroBrushDesigner = null;
@@ -2067,6 +2069,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 }
             },
             beforeClose: function() {
+                destroyLayersPanelContextMenu();
                 if (appLayersPanel) {
                     appLayersPanel.destroy();
                     appLayersPanel = null;
@@ -2151,9 +2154,107 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         layersWindow.scaleToContent(appLayersPanel.getWidth(), appLayersPanel.getHeight());
         renderLayersPanelToolsRow(layersWindow.toolsRowElement, appLayersPanel);
         renderLayersPanelFooter(layersWindow.toolsFooterElement, appLayersPanel);
+        renderLayersPanelContextMenu(appLayersPanel);
         syncLayersPanelLayers(activePaintBoard);
         syncLayersPanelWindowTitle(activePaintBoard);
         return appLayersPanel;
+    }
+
+    function renderLayersPanelContextMenu(layersPanel) {
+        var listElement;
+
+        destroyLayersPanelContextMenu();
+        if (!layersPanel || !layersPanel.listElement || !global.AppMenu) {
+            return;
+        }
+
+        listElement = layersPanel.listElement;
+        listElement.id = layersPanel.id + "-list";
+        appLayersContextMenuSelectionHandler = function(event) {
+            var row = event.target.closest("[data-layer-id]");
+            var layerId = row && row.getAttribute("data-layer-id");
+            var selectedLayerIds = layersPanel.getSelectedLayerIds();
+
+            if (layerId && selectedLayerIds.indexOf(layerId) < 0) {
+                layersPanel.setActiveLayer(layerId, false);
+            }
+            updateLayersPanelContextMenuState(layersPanel);
+        };
+        listElement.addEventListener("contextmenu", appLayersContextMenuSelectionHandler);
+
+        appLayersContextMenu = global.AppMenu({
+            id: layersPanel.id + "-context-menu",
+            containerId: layersPanel.id,
+            variant: "context",
+            contextMenuTarget: listElement.id,
+            focusOnOpen: false,
+            ariaLabel: "Layers context menu",
+            definition: {
+                items: [
+                    { label: "Delete", action: "deleteLayer" },
+                    { label: "Merge Selected Layers", action: "mergeSelectedLayers" },
+                    { label: "Duplicate", action: "duplicateLayer" }
+                ]
+            },
+            actions: {
+                deleteLayer: function() {
+                    executeApplicationMenuAction("deleteLayer");
+                },
+                mergeSelectedLayers: function() {
+                    executeApplicationMenuAction("mergeSelectedLayers");
+                },
+                duplicateLayer: function() {
+                    executeApplicationMenuAction("duplicateLayer");
+                }
+            }
+        });
+        updateLayersPanelContextMenuState(layersPanel);
+    }
+
+    function updateLayersPanelContextMenuState(layersPanel) {
+        var selectedLayers;
+        var layers;
+
+        if (!appLayersContextMenu || !layersPanel) {
+            return;
+        }
+
+        selectedLayers = layersPanel.getSelectedLayers();
+        layers = layersPanel.getLayers();
+        appLayersContextMenu.setItemEnabled(
+            "deleteLayer",
+            layers.length > 1 && selectedLayers.some(function(layer) {
+                return !layer.blocked || layer.background;
+            })
+        );
+        appLayersContextMenu.setItemEnabled(
+            "mergeSelectedLayers",
+            selectedLayers.length > 1
+        );
+        appLayersContextMenu.setItemEnabled("duplicateLayer", !!layersPanel.getActiveLayer());
+    }
+
+    function executeApplicationMenuAction(action) {
+        if (global.AppMenuApi && global.AppMenuApi.executeAction) {
+            return global.AppMenuApi.executeAction(action);
+        }
+
+        return undefined;
+    }
+
+    function destroyLayersPanelContextMenu() {
+        if (appLayersPanel && appLayersPanel.listElement &&
+            appLayersContextMenuSelectionHandler) {
+            appLayersPanel.listElement.removeEventListener(
+                "contextmenu",
+                appLayersContextMenuSelectionHandler
+            );
+        }
+        appLayersContextMenuSelectionHandler = null;
+        if (appLayersContextMenu) {
+            appLayersContextMenu.destroy();
+            appLayersContextMenu = null;
+        }
     }
 
     function openEmojiPickerWindow(options) {
