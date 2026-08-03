@@ -1,0 +1,13 @@
+{
+    "ImagesLibrary": {
+        "libs": [
+            {
+                "id": "DEFAULT",
+                "name": "Default",
+                "path": "default.json",
+                "sprite": null,
+                "numImages": "unknown"
+            }
+        ]
+    }
+}

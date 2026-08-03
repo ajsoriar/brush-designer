@@ -2,6 +2,10 @@
 
     "use strict";
 
+    var galleryModules = import.meta.glob("../../galleries/*.json", { eager: true });
+    var galleriesIndexModule = galleryModules["../../galleries/lib.json"];
+    var galleriesIndex = galleriesIndexModule && (galleriesIndexModule.default || galleriesIndexModule);
+
     var libraryTxtUrlMap = buildLibraryTxtUrlMap();
     var DEFAULT_LIBRARY_ID = "DEFAULT";
     var PREVIEW_ASSET_MIME = "application/x-images-picker-preview-asset";
@@ -129,7 +133,6 @@
         var componentId = config.id || ("images-picker-" + Date.now());
         var colorModeGroupName = componentId + "-color-mode";
         var component;
-        var bodyTabs;
 
         element.id = componentId;
         element.className = "images-picker";
@@ -482,6 +485,12 @@
             pasteImageFromClipboard: function() {
                 pasteClipboardImageIntoActiveGallery(component, config);
             },
+            createEmptyGallery: function(name) {
+                return createEmptyGallery(component, config, bodyPlaceholder.id, name);
+            },
+            closeActiveGallery: function() {
+                return closeActiveGallery(component, bodyPlaceholder.id);
+            },
             addLibraryFileAsTab: function(file, options) {
                 return addDroppedLibraryTab(component, config, bodyPlaceholder.id, file, options || {});
             },
@@ -501,8 +510,8 @@
                     component.imageContextMenu.destroy();
                     component.imageContextMenu = null;
                 }
-                if (bodyTabs && bodyTabs.destroy) {
-                    bodyTabs.destroy();
+                if (component.bodyTabs && component.bodyTabs.destroy) {
+                    component.bodyTabs.destroy();
                 }
                 if (sizeControl.parentNode) {
                     sizeControl.parentNode.removeChild(sizeControl);
@@ -650,16 +659,7 @@
         bindLibraryFileDrop(component, config, element, bodyPlaceholder.id);
 
         if (global.Tabs) {
-            bodyTabs = global.Tabs({
-                id: componentId + "-tabs",
-                containerId: bodyPlaceholder.id,
-                tabs: [{
-                    id: "loading",
-                    label: "Loading",
-                    content: "Loading image libraries..."
-                }]
-            });
-            component.bodyTabs = bodyTabs;
+            bodyPlaceholder.appendChild(renderBodyPlaceholderMessage("Loading image galleries..."));
             loadLibrariesTabs(component, config, bodyPlaceholder.id);
         }
 
@@ -703,7 +703,16 @@
 
     function loadLibrariesTabs(component, config, containerId) {
         try {
+            var manifestLibraries = galleriesIndex && galleriesIndex.ImagesLibrary &&
+                Array.isArray(galleriesIndex.ImagesLibrary.libs) ?
+                galleriesIndex.ImagesLibrary.libs :
+                [];
             var librariesWithImages = Object.keys(libraryTxtUrlMap);
+
+            if (manifestLibraries.length) {
+                loadManifestGalleryTabs(component, config, containerId, manifestLibraries);
+                return;
+            }
 
             if (!config.autoloadAllGalleries) {
                 librariesWithImages = config.autoloadDefault ?
@@ -761,6 +770,43 @@
         }
     }
 
+    function loadManifestGalleryTabs(component, config, containerId, libraries) {
+        var loadedCount = 0;
+
+        libraries.reduce(function(sequence, entry) {
+            return sequence.then(function() {
+                var modulePath = "../../galleries/" + String(entry && entry.path || "");
+                var galleryModule = galleryModules[modulePath];
+                var galleryData = galleryModule && (galleryModule.default || galleryModule);
+
+                if (!galleryData || !Array.isArray(galleryData.images)) {
+                    throw new Error("Invalid gallery file: " + modulePath);
+                }
+
+                return addLibraryDataAsTab(component, config, containerId, Object.assign({}, galleryData, {
+                    id: entry.id || galleryData.id,
+                    name: entry.name || galleryData.name
+                }), {
+                    activate: loadedCount === 0,
+                    onAdded: function() {
+                        loadedCount += 1;
+                    }
+                });
+            });
+        }, Promise.resolve()).then(function() {
+            if (!loadedCount) {
+                renderWithoutTabs(component, containerId);
+            }
+        }).catch(function(error) {
+            renderTabs(component, containerId, [{
+                id: "error",
+                label: "Galleries",
+                content: "Could not load image galleries"
+            }]);
+            console.error(error);
+        });
+    }
+
     function renderTabs(component, containerId, tabs, activeTabId, onTabChange) {
         if (component.bodyTabs && component.bodyTabs.destroy) {
             component.bodyTabs.destroy();
@@ -790,10 +836,14 @@
     }
 
     function renderEmptyBodyPlaceholder() {
+        return renderBodyPlaceholderMessage("No galleries. Drag an image or image library here to create a new gallery.");
+    }
+
+    function renderBodyPlaceholderMessage(message) {
         var placeholder = document.createElement("div");
 
         placeholder.className = "images-picker-body-placeholder-message";
-        placeholder.textContent = "No galleries. Drag an image or image library here to create a new gallery.";
+        placeholder.textContent = String(message || "");
 
         return placeholder;
     }
@@ -1647,6 +1697,56 @@
             });
     }
 
+    function createEmptyGallery(component, config, containerId, name) {
+        var label = buildUniqueTabLabel(name || "Gallery", collectExistingTabLabels(component));
+        var slug = toSlug(label) || ("gallery-" + Date.now());
+        var parsed = {
+            id: slug.toUpperCase(),
+            library: slug,
+            name: label,
+            images: [],
+            imageElement: null
+        };
+        var tab = {
+            id: "new-gallery-" + slug + "-" + Date.now(),
+            label: label,
+            render: function(panel) {
+                renderParsedLibraryPanel(component, config, panel, parsed, slug, tab.id);
+            }
+        };
+
+        if (!component.bodyTabs || typeof component.bodyTabs.addTab !== "function") {
+            renderTabs(component, containerId, [tab], tab.id);
+        } else {
+            component.bodyTabs.addTab(tab, true);
+        }
+
+        return {
+            id: tab.id,
+            label: label,
+            slug: slug
+        };
+    }
+
+    function closeActiveGallery(component, containerId) {
+        var tabs = component && component.bodyTabs;
+        var activeTabId = tabs && typeof tabs.getActiveTab === "function" ? tabs.getActiveTab() : null;
+
+        if (!activeTabId || typeof tabs.removeTab !== "function") {
+            return false;
+        }
+
+        delete component.libraryTabData[activeTabId];
+        setSelectedImage(component, null);
+        tabs.removeTab(activeTabId);
+
+        if (tabs.getTabCount() === 0) {
+            renderWithoutTabs(component, containerId);
+        }
+
+        return true;
+    }
+
     function addLibraryDataAsTab(component, config, containerId, libraryData, options) {
         var handlers = options || {};
         var safeData = libraryData && typeof libraryData === "object" ? libraryData : {};
@@ -1723,7 +1823,7 @@
             if (!component.bodyTabs || typeof component.bodyTabs.addTab !== "function") {
                 renderTabs(component, containerId, [tab], tab.id);
             } else {
-                component.bodyTabs.addTab(tab, true);
+                component.bodyTabs.addTab(tab, handlers.activate !== false);
             }
 
             if (typeof handlers.onAdded === "function") {

@@ -112,6 +112,36 @@ import arrowIconUrl from "./arrow.svg";
 
                 return panel;
             },
+            removeTab: function(tabId) {
+                var tabIndex = config.tabs.findIndex(function(tab) {
+                    return tab.id === tabId;
+                });
+                var nextTab;
+
+                if (tabIndex < 0 || !tabButtons[tabId]) {
+                    return component.activeTabId;
+                }
+
+                tabButtons[tabId].parentNode.removeChild(tabButtons[tabId]);
+                tabPanels[tabId].parentNode.removeChild(tabPanels[tabId]);
+                delete tabButtons[tabId];
+                delete tabPanels[tabId];
+                config.tabs.splice(tabIndex, 1);
+
+                if (component.activeTabId === tabId) {
+                    nextTab = config.tabs[tabIndex] || config.tabs[tabIndex - 1] || null;
+                    component.activeTabId = null;
+                    if (nextTab) {
+                        component.setActiveTab(nextTab.id);
+                    }
+                }
+
+                updateScrollArrows(header, leftArrow, rightArrow);
+                return component.activeTabId;
+            },
+            getTabCount: function() {
+                return config.tabs.length;
+            },
             destroy: function() {
                 header.removeEventListener("scroll", handleHeaderScroll);
                 if (resizeObserver) {

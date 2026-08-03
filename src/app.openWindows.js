@@ -2495,10 +2495,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     {
                         label: "Gallery",
                         items: [
+                            { label: "New...", action: "galleryNew" },
                             { label: "Import", action: "galleryImport" },
                             { label: "Export", action: "gallerySave" },
                             { label: "Close", action: "galleryClose" },
-                            { label: "Rename", action: "galleryRename" }
+                            { label: "Rename Gallery...", action: "galleryRename" }
                         ]
                     },
                     {
@@ -2521,6 +2522,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 ]
             },
             actions: {
+                galleryNew: function() {
+                    createNewImagesPickerGallery();
+                },
                 galleryImport: function() {
                     importImagesPickerGalleryPreset();
                 },
@@ -2528,7 +2532,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     exportImagesPickerGalleryPreset();
                 },
                 galleryClose: function() {
-                    pickerWindow.close();
+                    closeActiveImagesPickerGallery();
                 },
                 galleryRename: function() {
                     renameImagesPickerGallery();
@@ -2570,6 +2574,50 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return String(global.App.memory.imagesPickerGalleryName || "").trim();
+    }
+
+    function createNewImagesPickerGallery() {
+        var name;
+        var gallery;
+
+        if (!appImagesPicker || typeof appImagesPicker.createEmptyGallery !== "function") {
+            notifyMessage("Images Picker is not ready to create a gallery.", "error");
+            return;
+        }
+
+        name = global.prompt("Gallery name", "Gallery");
+        if (name === null) {
+            return;
+        }
+
+        gallery = appImagesPicker.createEmptyGallery(String(name || "").trim() || "Gallery");
+        if (!gallery) {
+            notifyMessage("Could not create the gallery.", "error");
+            return;
+        }
+
+        setImagesPickerGalleryName(gallery.label);
+        notifyMessage("Gallery created.", "success");
+    }
+
+    function closeActiveImagesPickerGallery() {
+        var closed;
+        var activeName;
+
+        if (!appImagesPicker || typeof appImagesPicker.closeActiveGallery !== "function") {
+            notifyMessage("Images Picker is not ready to close a gallery.", "error");
+            return;
+        }
+
+        closed = appImagesPicker.closeActiveGallery();
+        if (!closed) {
+            notifyMessage("No active gallery to close.", "error");
+            return;
+        }
+
+        activeName = getActiveImagesPickerTabLabel();
+        setImagesPickerGalleryName(activeName);
+        notifyMessage("Gallery closed.", "success");
     }
 
     function setImagesPickerGalleryName(name) {
