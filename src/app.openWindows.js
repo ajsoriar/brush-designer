@@ -1595,16 +1595,25 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
     function renderBrushWidthToolbar(pickerWindow, toolsRowElement) {
         var brushWidthRange;
+        var pencilOpacityRange;
+        var pencilOpacityValue;
         var initialBrushWidth;
+        var initialPencilOpacity;
 
         if (!toolsRowElement) {
             return;
         }
 
         initialBrushWidth = normalizeConsoleBrushWidth(global.App.memory.currentBrushWidth);
+        initialPencilOpacity = normalizePencilOpacity(global.App.memory.currentPencilOpacity);
 
         toolsRowElement.innerHTML = [
             '<div class="brush-width-tools-row">',
+                '<div class="pencil-opacity-control">',
+                    '<label class="pencil-opacity-label" for="pencil-opacity-range">Opacity</label>',
+                    '<input id="pencil-opacity-range" class="pencil-opacity-range" type="range" min="0" max="100" step="1" value="' + initialPencilOpacity + '" aria-label="Pencil opacity">',
+                    '<span class="pencil-opacity-value">' + initialPencilOpacity + '%</span>',
+                '</div>',
                 '<div class="brush-width-range-line">',
                     '<input id="brush-width-range" class="brush-width-range" type="range" min="1" max="512" step="1" value="' + initialBrushWidth + '" aria-label="Brush width">',
                 '</div>',
@@ -1612,6 +1621,23 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         ].join("");
 
         brushWidthRange = toolsRowElement.querySelector(".brush-width-range");
+        pencilOpacityRange = toolsRowElement.querySelector(".pencil-opacity-range");
+        pencilOpacityValue = toolsRowElement.querySelector(".pencil-opacity-value");
+
+        if (pencilOpacityRange) {
+            pencilOpacityRange.addEventListener("input", function() {
+                var value = normalizePencilOpacity(pencilOpacityRange.value);
+
+                pencilOpacityRange.value = String(value);
+                global.App.memory.currentPencilOpacity = value;
+                if (pencilOpacityValue) {
+                    pencilOpacityValue.textContent = value + "%";
+                }
+                if (global.PaintTools && global.PaintTools.use && !isBrushWidthPaintToolSelected()) {
+                    global.PaintTools.use("PENCIL-TOOL");
+                }
+            });
+        }
 
         if (brushWidthRange) {
             brushWidthRange.addEventListener("input", function() {
@@ -1731,6 +1757,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return Math.max(1, Math.min(value, 512));
+    }
+
+    function normalizePencilOpacity(opacity) {
+        var value = Math.round(parseFloat(opacity));
+
+        if (isNaN(value)) {
+            return 100;
+        }
+
+        return Math.max(0, Math.min(value, 100));
     }
 
     function normalizePencilBrushMode(brushMode) {

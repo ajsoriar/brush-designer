@@ -18,6 +18,9 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.App.memory.currentBrushWidth = global.App.memory.currentBrushWidth || global.App.memory.currentLineWidth;
     global.App.memory.currentBrushShape = global.App.memory.currentBrushShape || "square";
     global.App.memory.currentPencilBrushMode = global.App.memory.currentPencilBrushMode || "SQUARED-POINTS";
+    global.App.memory.currentPencilOpacity = typeof global.App.memory.currentPencilOpacity === "number" ?
+        global.App.memory.currentPencilOpacity :
+        100;
     global.App.memory.currentBrushStroke = global.App.memory.currentBrushStroke || false;
     global.App.memory.currentBrushAntialiasing = global.App.memory.currentBrushAntialiasing || false;
     global.App.memory.cropExpansionFillMode = global.App.memory.cropExpansionFillMode || "background-color";

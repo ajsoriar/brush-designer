@@ -177,3 +177,53 @@
     flex: 1;
     min-width: 80px;
 }
+
+.pencil-opacity-control {
+    align-items: center;
+    background: #ececec;
+    border-bottom: 1px solid #cfcfcf;
+    box-sizing: border-box;
+    display: flex;
+    gap: 10px;
+    height: 44px;
+    margin: -2px -8px 2px;
+    padding: 8px 12px;
+    width: calc(100% + 16px);
+}
+
+.pencil-opacity-label {
+    color: #222;
+    flex: 0 0 auto;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.pencil-opacity-range {
+    accent-color: #1fb7c2;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pencil-opacity-range::-moz-range-track {
+    background: #3e4146;
+    border: none;
+    border-radius: 999px;
+    height: 4px;
+}
+
+.pencil-opacity-range::-moz-range-progress {
+    background: #1fb7c2;
+    border: none;
+    border-radius: 999px;
+    height: 4px;
+}
+
+.pencil-opacity-value {
+    color: #222;
+    flex: 0 0 38px;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: right;
+}

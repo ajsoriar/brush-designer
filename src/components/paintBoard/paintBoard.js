@@ -5070,7 +5070,9 @@
         if (isContinuousLineToolMode() && !board.lastPointerPosition) {
             markUndoableChange(board);
             paintWithSelection(board, function() {
-                paintContinuousLineStart(board, point);
+                paintWithPencilOpacity(board, function() {
+                    paintContinuousLineStart(board, point);
+                });
             });
             scheduleActiveLayerMaskRefresh(board);
             board.lastPointerPosition = point;
@@ -5080,6 +5082,7 @@
         markUndoableChange(board);
 
         paintWithSelection(board, function() {
+            paintWithPencilOpacity(board, function() {
             if (currentPaintToolMode === PAINT_TOOL_MODES.REMOVE) {
                 board.context.save();
                 board.context.globalCompositeOperation = "destination-out";
@@ -5142,10 +5145,31 @@
             if (currentPaintToolMode === PAINT_TOOL_MODES.REMOVE) {
                 board.context.restore();
             }
+            });
         });
 
         scheduleActiveLayerMaskRefresh(board);
         board.lastPointerPosition = point;
+    }
+
+    function paintWithPencilOpacity(board, paintCallback) {
+        var opacity;
+
+        if (currentPaintToolMode !== PAINT_TOOL_MODES.PENCIL_TOOL) {
+            paintCallback();
+            return;
+        }
+
+        opacity = Number(global.App && global.App.memory &&
+            global.App.memory.currentPencilOpacity);
+        if (!isFinite(opacity)) {
+            opacity = 100;
+        }
+
+        board.context.save();
+        board.context.globalAlpha *= Math.max(0, Math.min(opacity, 100)) / 100;
+        paintCallback();
+        board.context.restore();
     }
 
     function isContinuousLineToolMode() {
