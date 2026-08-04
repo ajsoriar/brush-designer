@@ -3,7 +3,7 @@
     "use strict";
 
     var EXTENSION = ".brushproj";
-    var PROJECT_VERSION = 1;
+    var PROJECT_VERSION = 2;
 
     function saveAsProject() {
         var board = getActiveBoard();
@@ -28,7 +28,9 @@
                 width: board.width,
                 height: board.height
             },
-            layers: serializeLayers(board)
+            layers: serializeLayers(board),
+            activeLayerId: board.activeLayerId || null,
+            activeNodeId: board.activeNodeId || (board.activeLayerId || null)
         };
     }
 
@@ -51,6 +53,8 @@
     function serializeSingleCanvas(board) {
         return {
             id: board.id + "-canvas",
+            layerType: "paint",
+            parentId: null,
             label: "Canvas",
             visible: true,
             opacity: 100,
@@ -58,26 +62,40 @@
             "order-from-the-bottom": 0,
             selected: true,
             active: true,
+            createdAt: Date.now(),
             canvasData: board.canvas.toDataURL()
         };
     }
 
     function serializeLayer(board, layer) {
+        var isFolder = layer.layerType === "folder";
         var data = {
             id: layer.id,
+            layerType: isFolder ? "folder" : "paint",
+            parentId: layer.parentId == null ? null : layer.parentId,
             label: layer.label,
             visible: layer.visible,
-            opacity: layer.opacity,
             blocked: layer.blocked,
             "order-from-the-bottom": layer["order-from-the-bottom"],
             selected: layer.selected,
-            active: layer.active
+            active: layer.active,
+            createdAt: layer.createdAt
         };
 
         if (layer.background) {
             data.background = true;
+            data.layerType = data.layerType || "paint";
+            data.parentId = null;
         }
 
+        if (isFolder) {
+            if (typeof layer.expanded !== "undefined") {
+                data.expanded = !!layer.expanded;
+            }
+            return data;
+        }
+
+        data.opacity = layer.opacity;
         if (layer.blendMode) {
             data.blendMode = layer.blendMode;
         }
@@ -85,7 +103,10 @@
         captureCanvasData(board, layer.id, data);
 
         if (layer.mask && layer.mask.id) {
-            data.mask = { id: layer.mask.id };
+            data.mask = {
+                id: layer.mask.id,
+                linked: layer.mask.linked !== false
+            };
             captureMaskData(board, layer.id, data);
         }
 
@@ -202,7 +223,7 @@
             return;
         }
 
-        rebuildLayers(board, project.layers);
+        rebuildLayers(board, project.layers, project.activeLayerId, project.activeNodeId);
     }
 
     function openNewBoard(boardData) {
@@ -217,108 +238,171 @@
         return null;
     }
 
-    function rebuildLayers(board, savedLayers) {
+    // version is deliberately not read here: normalizeLayerHierarchy()
+    // repairs whatever is missing (a version 1 file just normalizes every
+    // node to layerType "paint" / parentId null), so there is exactly one
+    // restoration path for every saved version rather than one branch per
+    // version number.
+    function rebuildLayers(board, savedLayers, savedActiveLayerId, savedActiveNodeId) {
         var lm = global.PaintBoardLayersManager;
-        var existing = board.layers.slice();
-        var activeLayerId = null;
         var selectedLayerIds = [];
-        var restoredOrder = [];
+        var paintLayers;
         var loadTasks = [];
-        var i;
+        var normalizedResult;
+        var normalized;
+        var finalActiveLayerId;
+        var finalActiveNodeId;
+        var selectionRestored;
+        var loadPromise;
 
         if (!lm || !savedLayers || !savedLayers.length) {
             return;
         }
 
-        for (i = existing.length - 1; i > 0; i--) {
-            lm.removeLayer(board, existing[i].id);
+        // normalizeLayerHierarchy() is also the boundary's only invariant
+        // check: duplicate ids, cyclical/unknown/non-folder parentId, and
+        // extra background nodes are repaired here, never silently - every
+        // correction it makes is reported below instead of being dropped.
+        normalizedResult = lm.normalizeLayerHierarchy(savedLayers.slice());
+        normalized = normalizedResult.layers || [];
+        (normalizedResult.warnings || []).forEach(function(warning) {
+            console.warn("[projectIo] repaired while loading project: " + warning);
+        });
+
+        paintLayers = normalized.filter(function(layer) {
+            return lm.isPaintLayer(layer);
+        });
+        if (!paintLayers.length) {
+            console.warn("[projectIo] project contains no paint layer; keeping the new board unchanged");
+            return Promise.resolve(false);
         }
 
-        for (i = 1; i < savedLayers.length; i++) {
-            lm.addLayer(board, {});
-        }
+        lm.restoreLayersFromNormalized(board, normalized);
 
-        savedLayers.forEach(function(saved, i) {
-            var layer = board.layers[i];
-            var orderFromBottom;
+        // Restore canvases and masks by matching saved node ids to the
+        // newly-restored board layers (blendMode/visible/blocked/opacity
+        // already came across as plain fields on the normalized objects).
+        normalized.forEach(function(saved) {
+            var id = saved.id;
 
-            if (!layer) {
+            if (!id) {
                 return;
             }
 
-            layer.label = saved.label;
-            layer.visible = saved.visible;
-            layer.opacity = saved.opacity;
-            layer.blocked = saved.blocked;
-            layer.selected = saved.selected;
-            layer.active = saved.active;
-            layer.background = saved.background || false;
-            orderFromBottom = typeof saved["order-from-the-bottom"] === "number" ?
-                saved["order-from-the-bottom"] :
-                i;
-
-            if (saved.blendMode) {
-                layer.blendMode = saved.blendMode;
+            if (saved.canvasData) {
+                loadTasks.push(restoreCanvasFromData(board, id, saved.canvasData));
             }
-
-            restoredOrder.push({
-                id: layer.id,
-                "order-from-the-bottom": orderFromBottom
-            });
-
-            if (saved.selected) {
-                selectedLayerIds.push(layer.id);
-            }
-            if (saved.active) {
-                activeLayerId = layer.id;
-            }
-
-            lm.setLayerVisibility(board, layer.id, saved.visible !== false);
-            lm.setLayerOpacity(board, layer.id, saved.opacity);
-
-            loadTasks.push(restoreCanvasFromData(board, layer.id, saved.canvasData));
-
             if (saved.mask && saved.mask.id) {
-                lm.setLayerMask(board, layer.id, { id: saved.mask.id });
-
                 if (saved.maskData) {
                     loadTasks.push(
-                        restoreCanvasFromData(board, layer.id, saved.maskData, "mask")
-                            .then(function() {
-                                lm.applyLayerMaskToElement(board, layer.id);
-                            })
+                        restoreCanvasFromData(board, id, saved.maskData, "mask").then(function() {
+                            lm.applyLayerMaskToElement(board, id);
+                        })
                     );
                 }
             }
         });
 
-        lm.setLayersOrder(board, restoredOrder);
+        // Active/selection restore: prefer the explicit saved ids (version 2),
+        // otherwise fall back to the old per-node active/selected booleans
+        // (version 1).
+        finalActiveLayerId = getValidNodeId(normalized, savedActiveLayerId, true, lm);
+        finalActiveNodeId = getValidNodeId(normalized, savedActiveNodeId, false, lm);
+        if (savedActiveLayerId && !finalActiveLayerId) {
+            console.warn("[projectIo] invalid activeLayerId repaired while loading project: " + savedActiveLayerId);
+        }
+        if (savedActiveNodeId && !finalActiveNodeId) {
+            console.warn("[projectIo] invalid activeNodeId repaired while loading project: " + savedActiveNodeId);
+        }
+        // The multi-select list only ever lived in each node's own `selected`
+        // flag (in both versions), so it is restored unconditionally; the
+        // active-layer boolean scan is only a version 1 fallback for when
+        // the top-level activeLayerId field is missing.
+        normalized.forEach(function(n) {
+            if (n.selected) {
+                selectedLayerIds.push(n.id);
+            }
+        });
+        if (!finalActiveLayerId) {
+            normalized.forEach(function(n) {
+                if (n.active && lm.isPaintLayer(n) && !finalActiveLayerId) {
+                    finalActiveLayerId = n.id;
+                }
+            });
+        }
 
-        if (!activeLayerId && selectedLayerIds.length) {
-            activeLayerId = selectedLayerIds[selectedLayerIds.length - 1];
+        if (!finalActiveLayerId && selectedLayerIds.length) {
+            finalActiveLayerId = getLastSelectedPaintId(normalized, selectedLayerIds, lm);
         }
-        if (!activeLayerId && board.layers.length) {
-            activeLayerId = board.layers[board.layers.length - 1].id;
+        if (!finalActiveLayerId) {
+            finalActiveLayerId = paintLayers[paintLayers.length - 1].id;
         }
-        if (!selectedLayerIds.length && activeLayerId) {
-            selectedLayerIds.push(activeLayerId);
+        if (!finalActiveNodeId) {
+            finalActiveNodeId = getValidNodeId(normalized, selectedLayerIds[selectedLayerIds.length - 1], false, lm) ||
+                finalActiveLayerId;
+        }
+        if (selectedLayerIds.indexOf(finalActiveNodeId) < 0) {
+            selectedLayerIds.push(finalActiveNodeId);
         }
 
-        if (activeLayerId) {
+        if (finalActiveLayerId) {
             if (board.setLayerSelection) {
-                board.setLayerSelection(selectedLayerIds, activeLayerId, "board");
+                selectionRestored = board.setLayerSelection(selectedLayerIds, finalActiveLayerId, "board");
             } else {
-                lm.setLayerSelection(board, selectedLayerIds, activeLayerId, "board");
+                selectionRestored = lm.setLayerSelection(board, selectedLayerIds, finalActiveLayerId, "board");
             }
         }
+        if (!selectionRestored) {
+            console.warn("[projectIo] could not restore the active paint layer");
+            return Promise.resolve(false);
+        }
+        // activeNodeId (the focused paint-or-folder row) is restored
+        // separately from the paint-only selection above - it must be
+        // applied after, not through, setLayerSelection/setActiveNode, so a
+        // saved folder focus doesn't clobber the multi-select list that was
+        // just restored.
+        board.selectedLayerIds = selectedLayerIds.slice();
+        board.activeNodeId = finalActiveNodeId;
+        board.layers.forEach(function(layer) {
+            layer.selected = selectedLayerIds.indexOf(layer.id) >= 0;
+        });
 
-        Promise.all(loadTasks).then(function() {
+        loadPromise = Promise.all(loadTasks).then(function() {
             refreshProjectBoard(board);
+            return true;
         }).catch(function(error) {
             console.log("Open project layer restore failed:", error);
             refreshProjectBoard(board);
+            return false;
         });
         refreshProjectBoard(board);
+        return loadPromise;
+    }
+
+    function getValidNodeId(layers, nodeId, paintOnly, layersManager) {
+        var node;
+
+        if (!nodeId) {
+            return null;
+        }
+        node = layersManager.findLayerNodeById(layers, nodeId);
+        if (!node || (paintOnly && !layersManager.isPaintLayer(node))) {
+            return null;
+        }
+        return node.id;
+    }
+
+    function getLastSelectedPaintId(layers, selectedLayerIds, layersManager) {
+        var index;
+        var node;
+
+        for (index = selectedLayerIds.length - 1; index >= 0; index -= 1) {
+            node = layersManager.findLayerNodeById(layers, selectedLayerIds[index]);
+            if (node && layersManager.isPaintLayer(node)) {
+                return node.id;
+            }
+        }
+        return null;
     }
 
     function restoreCanvasFromData(board, layerId, dataURL, target) {
@@ -394,7 +478,9 @@
 
     global.ProjectIo = {
         saveAsProject: saveAsProject,
-        openProject: openProject
+        openProject: openProject,
+        buildProjectData: buildProject,
+        restoreLayersFromProject: rebuildLayers
     };
 
 }(window));

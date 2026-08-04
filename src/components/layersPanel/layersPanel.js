@@ -85,6 +85,7 @@
         boardHeight: 600,
         thumbnailMaxSize: 75,
         activeLayerId: null,
+        activeNodeId: null,
         onActiveLayerChange: null,
         onActiveNodeChange: null,
         onFolderExpandedChange: null,
@@ -147,7 +148,9 @@
             ((config.layers.filter(function(layer) {
                 return layer.selected;
             })[0] || config.layers[0] || {}).id || null);
-        activeNodeId = deriveActiveNodeId(config.layers, activeLayerId);
+        activeNodeId = getLayerById(config.layers, config.activeNodeId) ?
+            config.activeNodeId :
+            deriveActiveNodeId(config.layers, activeLayerId);
         selectedLayerIds = config.layers.filter(function(layer) {
             return layer.selected;
         }).map(function(layer) {
@@ -186,7 +189,7 @@
                     return cloneLayer(layer);
                 });
             },
-            setLayers: function(layers) {
+            setLayers: function(layers, focusedNodeId) {
                 if (!layers || typeof layers.length !== "number") {
                     return false;
                 }
@@ -205,7 +208,9 @@
                 })[0] || config.layers.filter(function(layer) {
                     return layer.selected;
                 })[0] || config.layers[0] || {}).id || null;
-                activeNodeId = deriveActiveNodeId(config.layers, activeLayerId);
+                activeNodeId = getLayerById(config.layers, focusedNodeId) ?
+                    focusedNodeId :
+                    deriveActiveNodeId(config.layers, activeLayerId);
                 selectedLayerIds = config.layers.filter(function(layer) {
                     return layer.selected;
                 }).map(function(layer) {

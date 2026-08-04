@@ -708,7 +708,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         layers = paintBoard.getLayers();
-        appLayersPanel.setLayers(layers);
+        appLayersPanel.setLayers(layers, paintBoard.activeNodeId || null);
         updateLayersPanelFooterState(appLayersPanel);
         layers.forEach(function(layer) {
             updateLayersPanelThumbnail(paintBoard, layer.id);

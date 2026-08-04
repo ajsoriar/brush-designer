@@ -2024,6 +2024,46 @@
         return true;
     }
 
+    // Restores the board.layers array from a normalized layers array (the
+    // result of normalizeLayerHierarchy). This recreates DOM canvases for
+    // paint nodes, reapplies basic per-node state, and validates invariants.
+    function restoreLayersFromNormalized(board, normalizedLayers) {
+        var layers = (normalizedLayers || []).map(cloneLayer);
+
+        if (!board) { return false; }
+
+        // Remove existing DOM elements for all current layers
+        (board.layers || []).forEach(function(layer) {
+            removeLayerElement(board, layer.id);
+        });
+
+        // Replace in-memory layers with the normalized set
+        board.layers = layers;
+
+        // Create DOM canvases for paint layers only
+        board.layers.forEach(function(layer) {
+            if (isPaintLayer(layer)) {
+                createLayerElement(board, layer.id, layer["order-from-the-bottom"]);
+            }
+        });
+
+        // Sync DOM state and per-node presentation
+        syncLayerOrderInDom(board);
+        syncEffectiveLayerVisibility(board);
+
+        board.layers.forEach(function(layer) {
+            if (isPaintLayer(layer)) {
+                setLayerOpacity(board, layer.id, layer.opacity);
+                if (layer.mask && layer.mask.id) {
+                    setLayerMask(board, layer.id, layer.mask);
+                }
+            }
+        });
+
+        validateHierarchyInvariants(board);
+        return true;
+    }
+
     global.PaintBoardLayersManager = {
         LAYER_TYPE_PAINT: LAYER_TYPE_PAINT,
         LAYER_TYPE_FOLDER: LAYER_TYPE_FOLDER,
@@ -2044,6 +2084,7 @@
         countPaintLayers: countPaintLayers,
         normalizeLayerHierarchy: normalizeLayerHierarchy,
         validateHierarchyInvariants: validateHierarchyInvariants,
+        restoreLayersFromNormalized: restoreLayersFromNormalized,
         cloneLayer: cloneLayer,
         createInitialLayers: createInitialLayers,
         createFlattenedCanvas: createFlattenedCanvas,

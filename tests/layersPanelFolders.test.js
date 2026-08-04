@@ -222,3 +222,21 @@ test("a single selected folder becomes the derived active node after setLayers()
     assert.equal(panel.getActiveNodeId(), "group-1");
     assert.equal(panel.getActiveLayerId(), "bg");
 });
+
+test("setLayers preserves an explicit focused folder in a multi-selection", function() {
+    var panel = makePanel([
+        paint("bg", 0, { background: true, blocked: true, active: true }),
+        folder("group-1", 2, { selected: true }),
+        paint("child", 1, { parentId: "group-1", selected: true })
+    ]);
+
+    panel.setLayers([
+        paint("bg", 0, { background: true, blocked: true, active: true }),
+        folder("group-1", 2, { selected: true }),
+        paint("child", 1, { parentId: "group-1", selected: true })
+    ], "group-1");
+
+    assert.equal(panel.getActiveNodeId(), "group-1");
+    assert.equal(panel.getActiveLayerId(), "bg");
+    assert.deepEqual(panel.getSelectedLayerIds(), ["group-1", "child"]);
+});
