@@ -168,6 +168,9 @@
         list.className = "layers-panel-list layers-panel-level";
         list.setAttribute("role", "tree");
         list.setAttribute("aria-label", "Layers");
+        list.setAttribute("data-level", "1");
+        list.setAttribute("data-name", "Layers");
+        list.setAttribute("data-id", element.id + "-root");
 
         element.appendChild(list);
         container.appendChild(element);
@@ -389,6 +392,9 @@
                     childList = document.createElement("ul");
                     childList.className = "layers-panel-level";
                     childList.setAttribute("role", "group");
+                    childList.setAttribute("data-level", String(level + 1));
+                    childList.setAttribute("data-name", layer.label || "Group");
+                    childList.setAttribute("data-id", (layer.id || "") + "-children");
                     childList.setAttribute("data-parent-id", layer.id);
                     node.appendChild(childList);
                     renderLevel(childList, layer.id, level + 1);

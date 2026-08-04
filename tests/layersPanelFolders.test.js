@@ -55,16 +55,24 @@ test("renders a nested folder as <li> containing a nested <ul> of children", fun
         folder("group-1", 2),
         paint("child", 1, { parentId: "group-1" })
     ]);
+    var rootList = panel.element.querySelector(".layers-panel-list");
     var folderNode = panel.element.querySelector('.layers-panel-node[data-layer-id="group-1"]');
     var childList = folderNode && folderNode.querySelector(".layers-panel-level");
     var childNode = childList && childList.querySelector('[data-layer-id="child"]');
 
+    assert.equal(rootList.getAttribute("data-level"), "1");
+    assert.equal(rootList.getAttribute("data-name"), "Layers");
+    assert.ok(rootList.getAttribute("data-id"));
     assert.ok(folderNode, "folder node should exist");
     assert.equal(folderNode.getAttribute("data-layer-type"), "folder");
     assert.equal(folderNode.getAttribute("role"), "treeitem");
     assert.equal(folderNode.getAttribute("aria-level"), "1");
     assert.equal(folderNode.getAttribute("aria-expanded"), "true");
     assert.ok(childList, "expanded folder should render a nested level");
+    assert.equal(childList.getAttribute("data-level"), "2");
+    assert.equal(childList.getAttribute("data-name"), "group-1");
+    assert.equal(childList.getAttribute("data-id"), "group-1-children");
+    assert.equal(childList.getAttribute("data-parent-id"), "group-1");
     assert.ok(childNode, "child paint node should be inside the nested level");
     assert.equal(childNode.getAttribute("aria-level"), "2");
 });
