@@ -425,6 +425,13 @@ test("effective blocking is inherited from ancestor folders", function() {
     assert.equal(manager.isEffectivelyBlocked(layers, layers[1]), false);
 });
 
+test("Background's structural lock does not block painting its canvas", function() {
+    var layer = background("bg", 0);
+
+    assert.equal(layer.blocked, true);
+    assert.equal(manager.isEffectivelyBlocked([layer], layer), false);
+});
+
 test("mergeSelectedLayers rejects a folder plus two valid paint layers", function() {
     var board = makeBoard([
         background("bg", 0),

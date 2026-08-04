@@ -392,16 +392,18 @@
     }
 
     // A node is effectively blocked when it or any ancestor folder is blocked.
+    // Background's permanent `blocked` flag is structural only: it keeps that
+    // layer fixed at the bottom of the stack, but must not lock its paint canvas.
     function isEffectivelyBlocked(layers, layer) {
         if (!layer) {
             return false;
         }
-        if (layer.blocked === true) {
+        if (layer.blocked === true && !layer.background) {
             return true;
         }
 
         return getLayerAncestors(layers, layer).some(function(ancestor) {
-            return ancestor.blocked === true;
+            return ancestor.blocked === true && !ancestor.background;
         });
     }
 

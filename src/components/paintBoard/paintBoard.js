@@ -768,8 +768,10 @@
             updateHoverGuideFromPointer(board, event, true);
 
             if (supportsPointerEvents) {
-                activePointerId = event.pointerId;
-                capturePointer(getPointerCaptureTarget(board), event.pointerId);
+                activePointerId = typeof event.pointerId === "number" ? event.pointerId : null;
+                if (activePointerId !== null) {
+                    capturePointer(getPointerCaptureTarget(board), activePointerId);
+                }
             }
 
             isPainting = true;
@@ -1251,7 +1253,7 @@
                             rememberHoverGuidePointer: rememberHoverGuidePointer,
                             adjustImageBrushSizeWithWheel: adjustImageBrushSizeWithWheel,
                             finishPolygonalSelectionFromEvent: finishPolygonalSelectionFromEvent
-                        });
+                        }, supportsPointerEvents);
                     }
 
                     return activated;
@@ -3615,7 +3617,7 @@
             return manager.isEffectivelyBlocked(board.layers, layer);
         }
 
-        return !!(layer && layer.blocked);
+        return !!(layer && layer.blocked && !layer.background);
     }
 
     function isLayerEffectivelyVisible(board, layer) {
