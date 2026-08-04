@@ -306,6 +306,9 @@
             toggleActiveLayerBlocked: function() {
                 return toggleActiveLayerBlocked();
             },
+            toggleActiveNodeBlocked: function() {
+                return toggleActiveNodeBlocked();
+            },
             removeActiveLayer: function() {
                 return removeActiveLayer();
             },
@@ -749,6 +752,25 @@
             renderLayers();
             if (typeof config.onLayerBlockedChange === "function") {
                 config.onLayerBlockedChange(activeLayer, activeLayer.blocked, component);
+            }
+            return true;
+        }
+
+        // Type-agnostic sibling of toggleActiveLayerBlocked: the focused row
+        // may be a folder. Locking a folder is purely structural (inherited
+        // by its descendants at read time, per isEffectivelyBlocked) - it
+        // never touches any descendant's own blocked flag.
+        function toggleActiveNodeBlocked() {
+            var node = getLayerById(config.layers, activeNodeId);
+
+            if (!node || node.background) {
+                return false;
+            }
+
+            node.blocked = !node.blocked;
+            renderLayers();
+            if (typeof config.onLayerBlockedChange === "function") {
+                config.onLayerBlockedChange(node, node.blocked, component);
             }
             return true;
         }

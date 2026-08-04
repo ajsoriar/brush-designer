@@ -51,6 +51,7 @@
 
     function buildPdfWithLayers(board) {
         var pdfLib = global.PDFLib;
+        var manager = global.PaintBoardLayersManager;
         var width = board.width;
         var height = board.height;
         var pageHeight = board.canvas ? board.canvas.height : height;
@@ -60,15 +61,39 @@
         var i;
         var layer;
         var canvas;
+        var effectivelyVisible;
 
         layers = board.layers;
 
         if (layers && layers.length > 0) {
             for (i = 0; i < layers.length; i++) {
                 layer = layers[i];
-                canvas = findLayerCanvas(board, layer.id, "board");
 
-                if (canvas && layer.visible !== false) {
+                // Folders never have a canvas of their own; skip them
+                // explicitly rather than relying on findLayerCanvas()
+                // returning null for them as a side effect.
+                if (manager && manager.isFolderLayer && manager.isFolderLayer(layer)) {
+                    continue;
+                }
+
+                // A layer's own `visible` flag isn't enough once folders can
+                // hide a whole subtree - a paint layer inside a hidden folder
+                // must not appear in the PDF even if its own flag is true.
+                effectivelyVisible = manager && manager.isEffectivelyVisible ?
+                    manager.isEffectivelyVisible(layers, layer) :
+                    layer.visible !== false;
+                if (!effectivelyVisible) {
+                    continue;
+                }
+
+                // createRenderedLayerCanvas bakes the layer's own opacity and
+                // mask into a fresh canvas. Blend modes remain a relationship
+                // between layers and cannot be baked into an isolated layer.
+                canvas = manager && manager.createRenderedLayerCanvas ?
+                    manager.createRenderedLayerCanvas(board, layer.id) :
+                    findLayerCanvas(board, layer.id, "board");
+
+                if (canvas) {
                     layerInfos.push({
                         label: layer.label || layer.id,
                         layer: layer,

@@ -577,3 +577,102 @@ test("moveLayerNodes moves only the top-level node when a folder and its own chi
     assert.equal(manager.findLayerNodeById(board.layers, "innerChild").parentId, "outer");
     assert.equal(manager.validateHierarchyInvariants(board), true);
 });
+
+test("expandToSubtreeIds expands a folder to itself plus every descendant, de-duplicated", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("outer", 3),
+        paint("outer-child", 2, { parentId: "outer" }),
+        folder("inner", 1, { parentId: "outer" }),
+        paint("loose", 4)
+    ]);
+
+    var expanded = manager.expandToSubtreeIds(board.layers, ["outer", "loose", "outer-child"]);
+
+    assert.deepEqual(expanded.slice().sort(), ["inner", "loose", "outer", "outer-child"].sort());
+});
+
+test("countPaintLayersInSelection counts descendant paint layers of a selected folder, not just the direct selection", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 3),
+        paint("child-a", 1, { parentId: "group-1" }),
+        paint("child-b", 2, { parentId: "group-1" })
+    ]);
+
+    assert.equal(manager.countPaintLayersInSelection(board.layers, ["group-1"]), 2);
+    assert.equal(manager.countPaintLayersInSelection(board.layers, ["child-a"]), 1);
+});
+
+test("selectionIncludesFolder is true only when a folder id is present in the selection", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 2),
+        paint("layer-1", 1)
+    ]);
+
+    assert.equal(manager.selectionIncludesFolder(board.layers, ["group-1"]), true);
+    assert.equal(manager.selectionIncludesFolder(board.layers, ["layer-1"]), false);
+    assert.equal(manager.selectionIncludesFolder(board.layers, []), false);
+});
+
+test("canDeleteSelection rejects when nothing is selected, the only root is blocked, or it's the last surviving paint layer", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        paint("locked", 1, { blocked: true })
+    ]);
+
+    assert.equal(manager.canDeleteSelection(board.layers, []), false);
+    assert.equal(manager.canDeleteSelection(board.layers, ["locked"]), false, "an explicitly blocked non-background node cannot be deleted");
+    assert.equal(manager.canDeleteSelection(board.layers, ["bg"]), true, "Background's own lock is bypassed, and 'locked' survives as the last paint layer");
+
+    var lastLayerBoard = makeBoard([background("bg", 0)]);
+
+    assert.equal(manager.canDeleteSelection(lastLayerBoard.layers, ["bg"]), false, "deleting the very last paint layer must be rejected");
+});
+
+test("canDeleteSelection rejects deleting a folder whose subtree holds the last paint layer", function() {
+    var board = makeBoard([
+        folder("group-1", 1),
+        paint("only-child", 0, { parentId: "group-1" })
+    ]);
+
+    assert.equal(manager.canDeleteSelection(board.layers, ["group-1"]), false);
+});
+
+test("canDeleteSelection allows deleting a folder when a paint layer survives outside its subtree", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 2),
+        paint("in-group", 1, { parentId: "group-1" })
+    ]);
+
+    assert.equal(manager.canDeleteSelection(board.layers, ["group-1"]), true);
+});
+
+test("canMergeSelection requires at least two paint layers sharing the same parent", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 3),
+        paint("a", 1, { parentId: "group-1" }),
+        paint("b", 2, { parentId: "group-1" }),
+        paint("at-root", 4)
+    ]);
+
+    assert.equal(manager.canMergeSelection(board.layers, ["a"]), false, "a single selected layer cannot be merged");
+    assert.equal(manager.canMergeSelection(board.layers, ["a", "b"]), true);
+    assert.equal(manager.canMergeSelection(board.layers, ["a", "at-root"]), false, "different parents cannot be merged");
+    assert.equal(manager.canMergeSelection(board.layers, ["group-1", "a", "b"]), false, "a folder in the selection blocks merge");
+});
+
+test("canDuplicateNode is true only for a paint layer, never a folder or unknown id", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 2),
+        paint("layer-1", 1)
+    ]);
+
+    assert.equal(manager.canDuplicateNode(board.layers, "layer-1"), true);
+    assert.equal(manager.canDuplicateNode(board.layers, "group-1"), false);
+    assert.equal(manager.canDuplicateNode(board.layers, "missing"), false);
+});

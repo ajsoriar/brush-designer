@@ -152,6 +152,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         global.AppOpenWindows.createDemoWindow("paintBoard");
         applyDefaultLayout();
         updateFillSelectionButton();
+        updateLayerMenuState();
     });
 
     global.addEventListener("paint-board-zoom-change", function(event) {
@@ -182,6 +183,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
 
         updateFillSelectionButton();
+        updateLayerMenuState();
     });
 
     global.addEventListener("paint-board-selection-change", function(event) {
@@ -194,12 +196,15 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
 
         updateFillSelectionButton();
+        updateLayerMenuState();
     });
 
     global.addEventListener("paint-board-content-change", function(event) {
         if (!event.detail || !event.detail.paintBoard) {
             return;
         }
+
+        updateLayerMenuState();
 
         if (event.detail.refreshLayersPanel) {
             refreshLayersPanel(event.detail.paintBoard);
@@ -219,6 +224,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     global.addEventListener("paint-board-active-change", function() {
         updateFillSelectionButton();
+        updateLayerMenuState();
         syncToolsTransformOptionsVisibility();
         syncToolsCropOptionsVisibility();
     });
@@ -967,6 +973,11 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             }
         });
         global.AppMenuApi = appMenuComponent;
+        // Lets app.openWindows.js trigger the same Layer-menu sync from the
+        // layers panel's own, more complete set of triggers (every selection/
+        // active-node/hierarchy change), instead of re-deriving the same
+        // deleteLayer/duplicateLayer/mergeSelectedLayers predicates itself.
+        global.AppMenuApi.syncLayerCommandState = updateLayerMenuState;
         populateLayoutsMenu();
     }
 
@@ -1560,9 +1571,15 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         refreshLayersPanel(targetBoard);
     }
 
+    // The one place that decides whether Delete would do anything and,
+    // when it would remove a folder, confirms first - the footer Remove
+    // button, the layers panel context menu, and this "Layer > Delete" menu
+    // item all end up here instead of each re-deciding on its own.
     function deleteLayer() {
         var targetBoard = global.AppOpenWindows.getActivePaintBoard();
+        var manager = global.PaintBoardLayersManager;
         var selectedIds;
+        var deletionInfo;
 
         if (!targetBoard || typeof targetBoard.removeLayers !== "function") {
             return;
@@ -1571,18 +1588,63 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         selectedIds = targetBoard.selectedLayerIds ||
             (targetBoard.activeLayerId ? [targetBoard.activeLayerId] : []);
 
-        if (selectedIds.length > 0) {
-            targetBoard.removeLayers(selectedIds);
-            refreshLayersPanel(targetBoard);
+        if (!selectedIds.length) {
+            return;
         }
+
+        deletionInfo = manager && manager.getLayerDeletionInfo ?
+            manager.getLayerDeletionInfo(targetBoard.layers, selectedIds) :
+            null;
+        if (deletionInfo && !deletionInfo.nodeIds.length) {
+            return;
+        }
+        if (!deletionInfo && manager && manager.canDeleteSelection &&
+            !manager.canDeleteSelection(targetBoard.layers, selectedIds)) {
+            return;
+        }
+
+        if (deletionInfo && deletionInfo.includesFolder &&
+            typeof global.ajsrConfirm === "function") {
+            global.ajsrConfirm({
+                title: "Delete Folder",
+                message: "Deleting the selection will also remove " + deletionInfo.containedPaintCount +
+                    " painted layer" + (deletionInfo.containedPaintCount === 1 ? "" : "s") +
+                    " inside the selected folder(s).",
+                okButton: "Delete",
+                cancelButton: "Cancel",
+                btnFocus: 1,
+                onConfirm: function() {
+                    performDeleteLayers(targetBoard, selectedIds);
+                }
+            });
+            return;
+        }
+
+        performDeleteLayers(targetBoard, selectedIds);
+    }
+
+    function performDeleteLayers(targetBoard, selectedIds) {
+        targetBoard.removeLayers(selectedIds);
+        refreshLayersPanel(targetBoard);
+        updateLayerMenuState();
     }
 
     function duplicateActiveLayer() {
         var targetBoard = global.AppOpenWindows.getActivePaintBoard();
+        var manager = global.PaintBoardLayersManager;
         var duplicatedLayer;
 
         if (!targetBoard ||
             typeof targetBoard.duplicateActiveLayer !== "function") {
+            return null;
+        }
+
+        // Same predicate as the layers panel's context menu/footer: a
+        // focused folder must not silently duplicate whichever paint layer
+        // was last active, just because this action was reached from the
+        // main menu instead.
+        if (manager && manager.canDuplicateNode &&
+            !manager.canDuplicateNode(targetBoard.layers, targetBoard.activeNodeId)) {
             return null;
         }
 
@@ -1593,6 +1655,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         duplicatedLayer = targetBoard.duplicateActiveLayer();
         if (duplicatedLayer) {
             refreshLayersPanel(targetBoard);
+            updateLayerMenuState();
         }
 
         return duplicatedLayer;
@@ -1863,6 +1926,37 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         }
     }
 
+    // Keeps the "Layer" menu bar items in sync with the same predicates the
+    // layers panel's footer/context menu use (layersManager.js), so a folder
+    // focused via the panel can't be duplicated, merged, or silently
+    // emptied-out by using the menu bar instead.
+    function updateLayerMenuState() {
+        var targetBoard = global.AppOpenWindows && global.AppOpenWindows.getActivePaintBoard ?
+            global.AppOpenWindows.getActivePaintBoard() :
+            null;
+        var manager = global.PaintBoardLayersManager;
+        var layers = (targetBoard && targetBoard.layers) || [];
+        var selectedIds = (targetBoard && targetBoard.selectedLayerIds) || [];
+        var activeNodeId = targetBoard && targetBoard.activeNodeId;
+
+        if (!appMenuComponent || !appMenuComponent.setItemEnabled || !manager) {
+            return;
+        }
+
+        appMenuComponent.setItemEnabled(
+            "deleteLayer",
+            !!targetBoard && manager.canDeleteSelection(layers, selectedIds)
+        );
+        appMenuComponent.setItemEnabled(
+            "duplicateLayer",
+            !!targetBoard && manager.canDuplicateNode(layers, activeNodeId)
+        );
+        appMenuComponent.setItemEnabled(
+            "mergeSelectedLayers",
+            !!targetBoard && manager.canMergeSelection(layers, selectedIds)
+        );
+    }
+
     function useSelectionAsNewImagePickerAsset() {
         var targetBoard = global.AppOpenWindows.getActivePaintBoard();
         var selectionCanvas;
@@ -2006,6 +2100,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
 
     global.addEventListener("keydown", function(event) {
         var isDeleteKey;
+        var isLayersPanelTarget;
         var isUndoShortcut;
         var isPasteShortcut;
 
@@ -2019,6 +2114,13 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             (event.key === "Delete" || event.key === "Backspace");
 
         if (isDeleteKey) {
+            isLayersPanelTarget = event.target && event.target.closest &&
+                event.target.closest(".layers-panel");
+            if (isLayersPanelTarget) {
+                deleteLayer();
+                event.preventDefault();
+                return;
+            }
             if (deleteActiveSelection()) {
                 event.preventDefault();
             }

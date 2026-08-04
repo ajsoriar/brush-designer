@@ -711,6 +711,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         appLayersPanel.setLayers(layers, paintBoard.activeNodeId || null);
         updateLayersPanelFooterState(appLayersPanel);
         layers.forEach(function(layer) {
+            if (layer.layerType === "folder") {
+                return;
+            }
             updateLayersPanelThumbnail(paintBoard, layer.id);
             if (layer.mask) {
                 updateLayersPanelThumbnail(paintBoard, layer.id, "mask");
@@ -2259,7 +2262,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 items: [
                     { label: "Delete", action: "deleteLayer" },
                     { label: "Merge Selected Layers", action: "mergeSelectedLayers" },
-                    { label: "Duplicate", action: "duplicateLayer" }
+                    { label: "Duplicate", action: "duplicateLayer" },
+                    { label: "Ungroup", action: "ungroupFolder" }
                 ]
             },
             actions: {
@@ -2271,6 +2275,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 },
                 duplicateLayer: function() {
                     executeApplicationMenuAction("duplicateLayer");
+                },
+                ungroupFolder: function() {
+                    var activeNode = layersPanel.getActiveNode && layersPanel.getActiveNode();
+
+                    if (!activeNode || activeNode.layerType !== "folder" ||
+                        !activePaintBoard || !activePaintBoard.ungroupFolder) {
+                        return;
+                    }
+
+                    if (activePaintBoard.ungroupFolder(activeNode.id)) {
+                        syncLayersPanelLayers(activePaintBoard);
+                        updateLayersPanelFooterState(layersPanel);
+                    }
                 }
             }
         });
@@ -2278,49 +2295,34 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     }
 
     function updateLayersPanelContextMenuState(layersPanel) {
-        var selectedLayers;
+        var manager = global.PaintBoardLayersManager;
         var layers;
+        var selectedIds;
         var activeNode;
         var isFolderActive;
-        var remainingPaintCount;
-        var canMerge;
 
         if (!appLayersContextMenu || !layersPanel) {
             return;
         }
 
-        selectedLayers = layersPanel.getSelectedLayers();
         layers = layersPanel.getLayers();
+        selectedIds = layersPanel.getSelectedLayerIds();
         activeNode = layersPanel.getActiveNode ? layersPanel.getActiveNode() : null;
         isFolderActive = !!activeNode && activeNode.layerType === "folder";
-        // Same paint-count rule as updateLayersPanelFooterState's Remove
-        // button: a selected folder removes its whole subtree, so only
-        // remaining paint layers (never folders) keep the document non-empty.
-        remainingPaintCount = layers.filter(function(layer) {
-            return layer.layerType !== "folder";
-        }).length - selectedLayers.filter(function(layer) {
-            return layer.layerType !== "folder" &&
-                (!layer.blocked || layer.background);
-        }).length;
-        canMerge = selectedLayers.length > 1 &&
-            selectedLayers.every(function(layer) {
-                return layer.layerType !== "folder";
-            }) &&
-            selectedLayers.every(function(layer) {
-                return (layer.parentId || null) === (selectedLayers[0].parentId || null);
-            });
 
         appLayersContextMenu.setItemEnabled(
             "deleteLayer",
-            remainingPaintCount >= 1 && selectedLayers.some(function(layer) {
-                return !layer.blocked || layer.background;
-            })
+            !!manager && manager.canDeleteSelection(layers, selectedIds)
         );
-        appLayersContextMenu.setItemEnabled("mergeSelectedLayers", canMerge);
+        appLayersContextMenu.setItemEnabled(
+            "mergeSelectedLayers",
+            !!manager && manager.canMergeSelection(layers, selectedIds)
+        );
         appLayersContextMenu.setItemEnabled(
             "duplicateLayer",
-            !isFolderActive && !!layersPanel.getActiveLayer()
+            !!manager && manager.canDuplicateNode(layers, activeNode && activeNode.id)
         );
+        appLayersContextMenu.setItemEnabled("ungroupFolder", isFolderActive);
     }
 
     function executeApplicationMenuAction(action) {
@@ -3769,7 +3771,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         blockButton.addEventListener("click", function() {
-            if (layersPanel.toggleActiveLayerBlocked()) {
+            if (layersPanel.toggleActiveNodeBlocked()) {
                 updateLayersPanelFooterState(layersPanel);
             }
         });
@@ -3846,15 +3848,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             updateLayersPanelFooterState(layersPanel);
         });
         removeButton.addEventListener("click", function() {
-            if (activePaintBoard && activePaintBoard.removeLayers) {
-                if (activePaintBoard.removeLayers(layersPanel.getSelectedLayerIds())) {
-                    syncLayersPanelLayers(activePaintBoard);
-                    updateLayersPanelFooterState(layersPanel);
-                }
-                return;
-            }
-
-            layersPanel.removeActiveLayer();
+            executeApplicationMenuAction("deleteLayer");
         });
         addMaskButton.addEventListener("click", function() {
             layersPanel.addMaskToActiveLayer();
@@ -3880,11 +3874,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var activeLayer;
         var activeNode;
         var isFolderActive;
-        var selectedLayers;
-        var removableSelectedCount;
-        var remainingPaintCount;
-        var hasMask;
+        var manager;
         var layers;
+        var selectedIds;
+        var hasMask;
         var activeOpacity;
 
         if (!layersPanel || !layersPanel.element) {
@@ -3913,10 +3906,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             layersPanel.getActiveNode() :
             activeLayer;
         isFolderActive = !!activeNode && activeNode.layerType === "folder";
-        selectedLayers = layersPanel.getSelectedLayers ?
-            layersPanel.getSelectedLayers() :
-            [];
+        manager = global.PaintBoardLayersManager;
         layers = layersPanel.getLayers ? layersPanel.getLayers() : [];
+        selectedIds = layersPanel.getSelectedLayerIds ? layersPanel.getSelectedLayerIds() : [];
         hasMask = !!(activeLayer && activeLayer.mask);
         activeOpacity = Math.round(Number(activeLayer && activeLayer.opacity));
         if (isNaN(activeOpacity)) {
@@ -3928,23 +3920,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         if (activeOpacity > 100) {
             activeOpacity = 100;
         }
-        removableSelectedCount = selectedLayers.filter(function(layer) {
-            return !layer.blocked || layer.background;
-        }).length;
-        // A selected folder's whole subtree is removed together, so a paint
-        // count (not layers.length, which also counts folders) is what
-        // decides whether Remove would leave the document without any paint
-        // layer - the same rule layersManager.removeLayer/removeLayers
-        // enforce board-side.
-        remainingPaintCount = layers.filter(function(layer) {
-            return layer.layerType !== "folder";
-        }).length - selectedLayers.filter(function(layer) {
-            return layer.layerType !== "folder" &&
-                (!layer.blocked || layer.background);
-        }).length;
 
         if (removeButton) {
-            removeButton.disabled = !removableSelectedCount || remainingPaintCount < 1;
+            removeButton.disabled = !manager || !manager.canDeleteSelection(layers, selectedIds);
             removeButton.setAttribute(
                 "aria-disabled",
                 removeButton.disabled ? "true" : "false"
@@ -3958,7 +3936,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             );
         }
         if (blockButton) {
-            blockButton.disabled = !activeLayer || !!activeLayer.background || isFolderActive;
+            // Folders can be locked too (isEffectivelyBlocked() inherits it
+            // to every descendant board-side); only Background stays fixed.
+            blockButton.disabled = !activeNode || !!activeNode.background;
             blockButton.setAttribute(
                 "aria-disabled",
                 blockButton.disabled ? "true" : "false"
@@ -3998,6 +3978,14 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 (layersPanel.getActivePreview && layersPanel.getActivePreview() === "mask" ?
                     "Active Target: Mask" :
                     "Active Target: Layer");
+        }
+
+        // Keeps the main "Layer" menu bar in sync with the exact same
+        // predicates, from the layers panel's own (more complete) set of
+        // triggers - this function already runs on every selection/active-
+        // node/hierarchy change.
+        if (global.AppMenuApi && global.AppMenuApi.syncLayerCommandState) {
+            global.AppMenuApi.syncLayerCommandState();
         }
     }
 

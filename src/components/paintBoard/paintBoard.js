@@ -5671,7 +5671,11 @@
             var opacity;
             var blendMode;
 
-            if (layer.visible === false) {
+            if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.isEffectivelyVisible) {
+                if (!global.PaintBoardLayersManager.isEffectivelyVisible(board.layers, layer)) {
+                    return;
+                }
+            } else if (layer.visible === false) {
                 return;
             }
 

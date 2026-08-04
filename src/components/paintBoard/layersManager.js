@@ -1575,6 +1575,137 @@
         return countPaintLayers(allLayers) - countPaintLayers(subtreeLayers) >= 1;
     }
 
+    // --- Shared command predicates -------------------------------------
+    // The single place that answers "would Delete/Merge/Duplicate actually
+    // do something right now" - the footer button, the layers panel context
+    // menu, and the main "Layer" menu must all call these instead of each
+    // computing their own (slightly different) version of the same rule.
+
+    // Expands each id to its full subtree (a folder expands to itself plus
+    // every descendant; a paint layer expands to just itself), de-duplicated.
+    // Turns "these nodes are selected" into "these nodes would actually be
+    // removed together" - a selected folder's own descendant paint layers
+    // must count, or a delete-safety check silently misses them.
+    function expandToSubtreeIds(layers, ids) {
+        var expanded = [];
+
+        (ids || []).forEach(function(id) {
+            getSubtreeIds(layers, id).forEach(function(subtreeId) {
+                if (expanded.indexOf(subtreeId) < 0) {
+                    expanded.push(subtreeId);
+                }
+            });
+        });
+
+        return expanded;
+    }
+
+    // How many paint layers live inside the given selection once every
+    // selected folder is expanded to its full subtree - the number a delete
+    // confirmation should quote before removing a folder.
+    function countPaintLayersInSelection(layers, selectedIds) {
+        var expandedIds = expandToSubtreeIds(layers, selectedIds);
+        var subtreeLayers = layers.filter(function(layer) {
+            return expandedIds.indexOf(layer.id) >= 0;
+        });
+
+        return countPaintLayers(subtreeLayers);
+    }
+
+    // True when the selection contains at least one folder - deleting it
+    // removes a whole subtree, which is exactly when a confirmation should
+    // state how many paint layers are about to go with it.
+    function selectionIncludesFolder(layers, selectedIds) {
+        return (selectedIds || []).some(function(id) {
+            var node = findLayerNodeById(layers, id);
+
+            return !!node && isFolderLayer(node);
+        });
+    }
+
+    // Resolves the exact deletion that removeLayers() will perform. When the
+    // full selection would remove every paint layer, roots are dropped from
+    // the end until one paint layer survives. Command enablement, confirmation
+    // copy, and the mutation itself all consume this same result.
+    function getLayerDeletionInfo(layers, selectedIds) {
+        var removableRoots = (layers || []).filter(function(layer) {
+            return (selectedIds || []).indexOf(layer.id) >= 0 && isRemovableRoot(layer);
+        });
+        var expandedIds = [];
+        var subtreeLayers = [];
+        var folderSubtreeIds;
+        var folderSubtreeLayers;
+
+        function resolveSubtree() {
+            expandedIds = expandToSubtreeIds(layers, removableRoots.map(function(layer) {
+                return layer.id;
+            }));
+            subtreeLayers = layers.filter(function(layer) {
+                return expandedIds.indexOf(layer.id) >= 0;
+            });
+        }
+
+        resolveSubtree();
+        while (removableRoots.length &&
+            !paintLayerSurvivesRemoval(layers, subtreeLayers)) {
+            removableRoots.pop();
+            resolveSubtree();
+        }
+
+        folderSubtreeIds = expandToSubtreeIds(layers, removableRoots.filter(isFolderLayer).map(function(layer) {
+            return layer.id;
+        }));
+        folderSubtreeLayers = layers.filter(function(layer) {
+            return folderSubtreeIds.indexOf(layer.id) >= 0;
+        });
+
+        return {
+            rootIds: removableRoots.map(function(layer) {
+                return layer.id;
+            }),
+            nodeIds: expandedIds,
+            paintCount: countPaintLayers(subtreeLayers),
+            containedPaintCount: countPaintLayers(folderSubtreeLayers),
+            includesFolder: removableRoots.some(isFolderLayer)
+        };
+    }
+
+    // True when Delete would actually remove something: at least one
+    // selected node is itself removable, and removing every selected node's
+    // full subtree would still leave at least one paint layer. Mirrors
+    // removeLayer/removeLayers' own guard exactly - counting only the
+    // directly selected layers (as opposed to their expanded subtrees)
+    // misses a selected folder's own descendant paint layers.
+    function canDeleteSelection(layers, selectedIds) {
+        return getLayerDeletionInfo(layers, selectedIds).nodeIds.length > 0;
+    }
+
+    // Merge Selected Layers: only paint nodes, more than one, sharing a
+    // parent - the same rule mergeSelectedLayers() itself enforces.
+    function canMergeSelection(layers, selectedIds) {
+        var selectedLayers = (selectedIds || []).map(function(id) {
+            return findLayerNodeById(layers, id);
+        }).filter(function(layer) {
+            return !!layer;
+        });
+
+        if (selectedLayers.length < 2 || !selectedLayers.every(isPaintLayer)) {
+            return false;
+        }
+
+        return selectedLayers.every(function(layer) {
+            return getParentId(layer) === getParentId(selectedLayers[0]);
+        });
+    }
+
+    // Duplicate: only meaningful when the focused node resolves to a paint
+    // layer - a folder (or nothing) can never become board.activeLayerId.
+    function canDuplicateNode(layers, nodeId) {
+        var node = findLayerNodeById(layers, nodeId);
+
+        return !!node && isPaintLayer(node);
+    }
+
     // Ensures board.activeLayerId/board.canvas keep pointing at a real,
     // remaining paint layer. Only removeLayer/removeLayers can invalidate it
     // (a folder can never become active for painting), so this is the one
@@ -1648,7 +1779,7 @@
 
     function removeLayers(board, layerIds) {
         var selectedIds = layerIds || [];
-        var removableRoots;
+        var deletionInfo;
         var allSubtreeIds;
         var subtreeLayers;
         var activeOrder;
@@ -1659,51 +1790,19 @@
             return false;
         }
 
-        removableRoots = board.layers.filter(function(layer) {
-            return selectedIds.indexOf(layer.id) >= 0 && isRemovableRoot(layer);
-        });
-        if (!removableRoots.length) {
+        deletionInfo = getLayerDeletionInfo(board.layers, selectedIds);
+        allSubtreeIds = deletionInfo.nodeIds;
+        if (!allSubtreeIds.length) {
             return false;
         }
-
-        function collectSubtreeIds() {
-            var ids = [];
-
-            removableRoots.forEach(function(root) {
-                getSubtreeIds(board.layers, root.id).forEach(function(id) {
-                    if (ids.indexOf(id) < 0) {
-                        ids.push(id);
-                    }
-                });
-            });
-
-            return ids;
-        }
-
-        allSubtreeIds = collectSubtreeIds();
         subtreeLayers = board.layers.filter(function(layer) {
             return allSubtreeIds.indexOf(layer.id) >= 0;
         });
 
-        // Keeping every paint layer from being removed (e.g. a select-all
-        // delete) mirrors the old single-layer "always keep the last one"
-        // safety valve: drop whole subtrees from the removal set, most
-        // recently added first, until at least one paint layer survives.
-        while (!paintLayerSurvivesRemoval(board.layers, subtreeLayers) && removableRoots.length) {
-            removableRoots.pop();
-            allSubtreeIds = collectSubtreeIds();
-            subtreeLayers = board.layers.filter(function(layer) {
-                return allSubtreeIds.indexOf(layer.id) >= 0;
-            });
-        }
-        if (!removableRoots.length) {
-            return false;
-        }
-
         activeOrder = getOrderFromBottom(
             subtreeLayers.filter(function(layer) {
                 return layer.id === board.activeLayerId;
-            })[0] || removableRoots[0]
+            })[0] || findLayerNodeById(board.layers, deletionInfo.rootIds[0])
         );
 
         allSubtreeIds.forEach(function(id) {
@@ -2082,6 +2181,13 @@
         isEffectivelyBlocked: isEffectivelyBlocked,
         syncEffectiveLayerVisibility: syncEffectiveLayerVisibility,
         countPaintLayers: countPaintLayers,
+        expandToSubtreeIds: expandToSubtreeIds,
+        countPaintLayersInSelection: countPaintLayersInSelection,
+        selectionIncludesFolder: selectionIncludesFolder,
+        getLayerDeletionInfo: getLayerDeletionInfo,
+        canDeleteSelection: canDeleteSelection,
+        canMergeSelection: canMergeSelection,
+        canDuplicateNode: canDuplicateNode,
         normalizeLayerHierarchy: normalizeLayerHierarchy,
         validateHierarchyInvariants: validateHierarchyInvariants,
         restoreLayersFromNormalized: restoreLayersFromNormalized,
