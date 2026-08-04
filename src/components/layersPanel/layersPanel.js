@@ -2,6 +2,12 @@
 
     "use strict";
 
+    // Mirrors PaintBoardLayersManager's constants (src/components/paintBoard/layersManager.js).
+    // Not yet consumed here; the panel still renders every layer as a flat paint
+    // row until the recursive tree rendering lands.
+    var LAYER_TYPE_PAINT = "paint";
+    var LAYER_TYPE_FOLDER = "folder";
+
     var DEFAULTS = {
         id: null,
         containerId: null,

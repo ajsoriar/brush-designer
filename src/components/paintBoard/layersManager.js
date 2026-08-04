@@ -11,6 +11,9 @@
     // component. Any change to this structure must be reviewed against
     // src/components/layersPanel (see its example*.json files).
 
+    var LAYER_TYPE_PAINT = "paint";
+    var LAYER_TYPE_FOLDER = "folder";
+
     function cloneLayer(layer) {
         var copy = {};
         var key;
@@ -36,6 +39,8 @@
         var template = [
             {
                 id: baseId,
+                layerType: LAYER_TYPE_PAINT,
+                parentId: null,
                 label: "Background",
                 visible: true,
                 opacity: 100,
@@ -43,7 +48,8 @@
                 "order-from-the-bottom": 0,
                 active: true,
                 selected: true,
-                background: true
+                background: true,
+                createdAt: Date.now()
             }
         ];
 
@@ -201,6 +207,428 @@
 
         return found;
     }
+
+    // --- Layer hierarchy helpers -------------------------------------------
+    // Folders are organizational nodes mixed into the same flat board.layers
+    // array as paint layers, related to each other through parentId. These
+    // helpers are the single place that understands that relationship; every
+    // consumer (mutations, DOM rendering, persistence) should go through them
+    // instead of re-deriving parent/child/visibility logic on its own.
+
+    function getLayerType(layer) {
+        return (layer && layer.layerType === LAYER_TYPE_FOLDER) ?
+            LAYER_TYPE_FOLDER :
+            LAYER_TYPE_PAINT;
+    }
+
+    function isFolderLayer(layer) {
+        return getLayerType(layer) === LAYER_TYPE_FOLDER;
+    }
+
+    function isPaintLayer(layer) {
+        return getLayerType(layer) === LAYER_TYPE_PAINT;
+    }
+
+    function countPaintLayers(layers) {
+        var count = 0;
+
+        (layers || []).forEach(function(layer) {
+            if (isPaintLayer(layer)) {
+                count += 1;
+            }
+        });
+
+        return count;
+    }
+
+    function getParentId(layer) {
+        return (layer && layer.parentId) || null;
+    }
+
+    function findLayerNodeById(layers, layerId) {
+        var found = null;
+
+        (layers || []).forEach(function(layer) {
+            if (layer.id === layerId) {
+                found = layer;
+            }
+        });
+
+        return found;
+    }
+
+    function getLayerParent(layers, layer) {
+        var parentId = getParentId(layer);
+
+        return parentId ? findLayerNodeById(layers, parentId) : null;
+    }
+
+    // Walks parentId links from layer up to the root, nearest ancestor first.
+    // A cycle (which should never be reachable through normalizeLayerHierarchy)
+    // stops the walk instead of looping forever.
+    function getLayerAncestors(layers, layer) {
+        var ancestors = [];
+        var seen = {};
+        var current = getLayerParent(layers, layer);
+
+        while (current && !seen[current.id]) {
+            ancestors.push(current);
+            seen[current.id] = true;
+            current = getLayerParent(layers, current);
+        }
+
+        return ancestors;
+    }
+
+    // True when reparenting nodeId under candidateParentId would create a
+    // cycle: candidateParentId is nodeId itself, or candidateParentId already
+    // lives inside nodeId's own subtree.
+    function isSelfOrDescendant(layers, nodeId, candidateParentId) {
+        var current;
+        var parentId;
+        var seen = {};
+
+        if (!candidateParentId) {
+            return false;
+        }
+        if (candidateParentId === nodeId) {
+            return true;
+        }
+
+        current = findLayerNodeById(layers, candidateParentId);
+        while (current && !seen[current.id]) {
+            seen[current.id] = true;
+            parentId = getParentId(current);
+            if (parentId === nodeId) {
+                return true;
+            }
+            current = parentId ? findLayerNodeById(layers, parentId) : null;
+        }
+
+        return false;
+    }
+
+    // Direct children of parentId (null/undefined for root), top-first (the
+    // same order renderLayers uses today).
+    function getChildLayers(layers, parentId) {
+        var normalizedParentId = parentId || null;
+
+        return (layers || []).filter(function(layer) {
+            return getParentId(layer) === normalizedParentId;
+        }).sort(function(a, b) {
+            return getOrderFromBottom(b) - getOrderFromBottom(a);
+        });
+    }
+
+    // IDs of rootId plus every descendant, i.e. the contiguous block that
+    // must move together when rootId is a folder being moved or deleted.
+    // Returns [rootId] for a paint layer, since it has no children. `visited`
+    // guards against a cyclical parentId (which normalizeLayerHierarchy should
+    // already have cut) turning this into infinite recursion; a node already
+    // seen is dropped rather than walked again.
+    function getSubtreeIds(layers, rootId, visited) {
+        var seen = visited || {};
+        var ids;
+
+        if (seen[rootId]) {
+            return [];
+        }
+        seen[rootId] = true;
+        ids = [rootId];
+
+        getChildLayers(layers, rootId).forEach(function(child) {
+            ids = ids.concat(getSubtreeIds(layers, child.id, seen));
+        });
+
+        return ids;
+    }
+
+    // Produces the top-first order used by the Layers panel while keeping every
+    // folder immediately followed by its descendants. Background is always the
+    // last root node, which maps to order-from-the-bottom 0 below.
+    function flattenLayerHierarchy(layers) {
+        var ordered = [];
+        var visited = {};
+        var roots = getChildLayers(layers, null);
+
+        roots.sort(function(a, b) {
+            if (!!a.background !== !!b.background) {
+                return a.background ? 1 : -1;
+            }
+            return getOrderFromBottom(b) - getOrderFromBottom(a);
+        });
+
+        function appendNode(layer) {
+            if (!layer || visited[layer.id]) {
+                return;
+            }
+
+            visited[layer.id] = true;
+            ordered.push(layer);
+            getChildLayers(layers, layer.id).forEach(appendNode);
+        }
+
+        roots.forEach(appendNode);
+
+        // Invalid relationships should already be repaired, but retaining any
+        // unvisited node is safer than losing user data if a future schema adds
+        // another relationship rule.
+        layers.forEach(appendNode);
+        return ordered;
+    }
+
+    // A node is effectively visible only when it and every ancestor folder
+    // are individually visible. Toggling a folder's own `visible` flag never
+    // rewrites descendant flags, so this must be checked at read time rather
+    // than assumed from the node's own flag.
+    function isEffectivelyVisible(layers, layer) {
+        if (!layer || layer.visible === false) {
+            return false;
+        }
+
+        return getLayerAncestors(layers, layer).every(function(ancestor) {
+            return ancestor.visible !== false;
+        });
+    }
+
+    // A node is effectively blocked when it or any ancestor folder is blocked.
+    function isEffectivelyBlocked(layers, layer) {
+        if (!layer) {
+            return false;
+        }
+        if (layer.blocked === true) {
+            return true;
+        }
+
+        return getLayerAncestors(layers, layer).some(function(ancestor) {
+            return ancestor.blocked === true;
+        });
+    }
+
+    // Repairs a raw layers array so the hierarchy invariants hold before it is
+    // used: every node gets an explicit layerType/parentId, duplicate ids are
+    // dropped (first occurrence wins), any parentId that is unknown, not a
+    // folder, or would create a cycle is cleared to root, and a `background`
+    // node is forced back to paint/root regardless of what it was loaded as.
+    // Nothing here is silent: every correction pushes a human-readable message
+    // onto the returned `warnings` array so a caller (e.g. the project loader)
+    // can surface it instead of the drop/fix going unnoticed. Returns
+    // { layers, warnings } - the surviving node objects are mutated in place,
+    // but a new array is returned with the normalized order applied.
+    function normalizeLayerHierarchy(layers) {
+        var seenIds = {};
+        var deduped = [];
+        var warnings = [];
+        var backgroundLayers;
+        var primaryBackground;
+        var contiguousProblems = [];
+        var createdAtSeed = Date.now();
+
+        (layers || []).forEach(function(layer) {
+            if (!layer || !layer.id) {
+                return;
+            }
+            if (seenIds[layer.id]) {
+                warnings.push("dropped duplicate layer id: " + layer.id);
+                return;
+            }
+
+            seenIds[layer.id] = true;
+            layer.layerType = getLayerType(layer);
+            layer.parentId = getParentId(layer);
+            if (typeof layer.createdAt !== "number" || !isFinite(layer.createdAt)) {
+                layer.createdAt = createdAtSeed + deduped.length;
+            }
+            deduped.push(layer);
+        });
+
+        backgroundLayers = deduped.filter(function(layer) {
+            return layer.background === true;
+        }).sort(function(a, b) {
+            return getOrderFromBottom(a) - getOrderFromBottom(b);
+        });
+        primaryBackground = backgroundLayers[0] || null;
+        backgroundLayers.slice(1).forEach(function(layer) {
+            layer.background = false;
+            warnings.push(
+                "extra background layer " + layer.id + " was converted to a normal paint layer"
+            );
+        });
+
+        deduped.forEach(function(layer) {
+            var parentId;
+            var parent;
+
+            if (layer === primaryBackground) {
+                if (layer.layerType !== LAYER_TYPE_PAINT) {
+                    warnings.push(
+                        "background layer " + layer.id + " was not a paint layer, corrected to paint"
+                    );
+                    layer.layerType = LAYER_TYPE_PAINT;
+                }
+                if (layer.parentId) {
+                    warnings.push(
+                        "background layer " + layer.id + " had a parentId, moved to root"
+                    );
+                    layer.parentId = null;
+                }
+                return;
+            }
+
+            parentId = getParentId(layer);
+            if (!parentId) {
+                return;
+            }
+
+            parent = findLayerNodeById(deduped, parentId);
+            if (!parent) {
+                warnings.push(
+                    "layer " + layer.id + " had an unknown parentId, moved to root: " + parentId
+                );
+                layer.parentId = null;
+            } else if (!isFolderLayer(parent)) {
+                warnings.push(
+                    "layer " + layer.id + " had a non-folder parentId, moved to root: " + parentId
+                );
+                layer.parentId = null;
+            } else if (isSelfOrDescendant(deduped, layer.id, parentId)) {
+                warnings.push(
+                    "layer " + layer.id + " had a cyclical parentId, moved to root: " + parentId
+                );
+                layer.parentId = null;
+            }
+        });
+
+        validateContiguousBlocks(deduped, contiguousProblems);
+        contiguousProblems.forEach(function(problem) {
+            warnings.push("normalized " + problem);
+        });
+
+        // Flatten the validated tree rather than merely sorting numeric order.
+        // This repairs interleaved folder descendants and preserves the single
+        // global order contract used by the canvas stack.
+        deduped = flattenLayerHierarchy(deduped);
+        deduped.forEach(function(layer, index) {
+            layer["order-from-the-bottom"] = deduped.length - 1 - index;
+        });
+
+        return { layers: deduped, warnings: warnings };
+    }
+
+    // Confirms each folder's subtree (itself plus every descendant) occupies a
+    // contiguous run of order-from-the-bottom values, appending a message to
+    // problems for each folder that does not.
+    function validateContiguousBlocks(layers, problems) {
+        layers.forEach(function(layer) {
+            var orders;
+            var min;
+            var max;
+
+            if (!isFolderLayer(layer)) {
+                return;
+            }
+
+            orders = getSubtreeIds(layers, layer.id).map(function(id) {
+                return getOrderFromBottom(findLayerNodeById(layers, id));
+            }).sort(function(a, b) {
+                return a - b;
+            });
+            min = orders[0];
+            max = orders[orders.length - 1];
+
+            if (max - min + 1 !== orders.length) {
+                problems.push(
+                    "folder " + layer.id + " subtree is not a contiguous order block"
+                );
+            }
+        });
+    }
+
+    // Confirms every `background` node is a paint layer, sits at root
+    // (parentId null), is alone (at most one per board), and stays at the
+    // very bottom of the stack (the lowest order-from-the-bottom value).
+    function validateBackgroundInvariants(layers, problems) {
+        var backgroundLayers = layers.filter(function(layer) {
+            return layer.background === true;
+        });
+        var bottomOrder;
+
+        if (backgroundLayers.length > 1) {
+            problems.push("more than one layer is flagged as background");
+        }
+
+        backgroundLayers.forEach(function(layer) {
+            if (!isPaintLayer(layer)) {
+                problems.push("background layer " + layer.id + " must be a paint layer");
+            }
+            if (getParentId(layer) !== null) {
+                problems.push("background layer " + layer.id + " must stay at root (parentId null)");
+            }
+        });
+
+        if (layers.length && backgroundLayers.length) {
+            bottomOrder = Math.min.apply(null, layers.map(getOrderFromBottom));
+            backgroundLayers.forEach(function(layer) {
+                if (getOrderFromBottom(layer) !== bottomOrder) {
+                    problems.push(
+                        "background layer " + layer.id + " must stay at the bottom of the stack"
+                    );
+                }
+            });
+        }
+    }
+
+    // Dev-only runtime safety net (this project has no automated test
+    // harness): logs every hierarchy invariant violation it finds and returns
+    // whether the board's layers passed. Intended to be called after every
+    // hierarchy mutation while that logic is being built out.
+    function validateHierarchyInvariants(board) {
+        var layers = (board && board.layers) || [];
+        var seenIds = {};
+        var problems = [];
+
+        layers.forEach(function(layer) {
+            if (seenIds[layer.id]) {
+                problems.push("duplicate layer id: " + layer.id);
+            }
+            seenIds[layer.id] = true;
+        });
+
+        layers.forEach(function(layer) {
+            var parentId = getParentId(layer);
+            var parent;
+
+            if (!parentId) {
+                return;
+            }
+
+            parent = findLayerNodeById(layers, parentId);
+            if (!parent) {
+                problems.push(
+                    "layer " + layer.id + " has an unknown parentId: " + parentId
+                );
+            } else if (!isFolderLayer(parent)) {
+                problems.push(
+                    "layer " + layer.id + " has a non-folder parent: " + parentId
+                );
+            } else if (isSelfOrDescendant(layers, layer.id, parentId)) {
+                problems.push(
+                    "layer " + layer.id + " has a cyclical parentId: " + parentId
+                );
+            }
+        });
+
+        validateContiguousBlocks(layers, problems);
+        validateBackgroundInvariants(layers, problems);
+
+        problems.forEach(function(problem) {
+            console.error("[layersManager] hierarchy invariant violated: " + problem);
+        });
+
+        return !problems.length;
+    }
+
+    // --- End layer hierarchy helpers ----------------------------------------
 
     function getNextLayerNumber(board) {
         board.layerSequence = (board.layerSequence || 1) + 1;
@@ -698,7 +1126,53 @@
         return true;
     }
 
-    // Adds a new layer immediately above the active layer: updates the board's
+    // Resolves where a new paint layer should land. `options.insertAboveId`
+    // (used by duplicateActiveLayer) always wins and places the new layer
+    // directly above that specific node, in its parent - regardless of
+    // whatever board.activeNodeId currently is. Otherwise this follows the
+    // generic "Add Layer" rule: above the focused node, using its parent: if
+    // the focused node is a folder, the new layer goes inside it (at the top,
+    // expanding it) instead of becoming its sibling.
+    function resolveNewLayerPlacement(board, options) {
+        var settings = options || {};
+        var reference = settings.insertAboveId ?
+            findLayerNodeById(board.layers, settings.insertAboveId) :
+            findLayerNodeById(board.layers, board.activeNodeId || board.activeLayerId);
+        var descendIntoFolder = !settings.insertAboveId && reference && isFolderLayer(reference);
+        var folderChildren;
+
+        if (descendIntoFolder) {
+            folderChildren = getChildLayers(board.layers, reference.id);
+            reference.expanded = true;
+
+            return {
+                parentId: reference.id,
+                // A non-empty folder: insert above its current top child, so
+                // the new layer becomes the new top child (the folder itself,
+                // ordered above that child, shifts up along with it - see the
+                // shift-by-1 loop in addLayer). An empty folder has no child
+                // to reference, so insert one order below the folder itself;
+                // shifting everything above that (the folder included) up by
+                // 1 keeps the folder as the top of its own block instead of
+                // ending up underneath the layer just added inside it.
+                referenceOrder: folderChildren.length ?
+                    getOrderFromBottom(folderChildren[0]) :
+                    getOrderFromBottom(reference) - 1
+            };
+        }
+
+        if (reference) {
+            return {
+                parentId: getParentId(reference),
+                referenceOrder: getOrderFromBottom(reference)
+            };
+        }
+
+        return { parentId: null, referenceOrder: getTopOrder(board.layers) };
+    }
+
+    // Adds a new layer immediately above the active layer (or inside the
+    // active folder - see resolveNewLayerPlacement): updates the board's
     // layers data structure and creates the matching <li> (id
     // "<boardId>-layer-<n>") inside the board's <ol>. The new layer becomes
     // the active/selected layer. Returns a copy of the new layer.
@@ -706,37 +1180,35 @@
         var settings = options || {};
         var number = getNextLayerNumber(board);
         var layerId = board.id + "-layer-" + number;
-        var activeOrder = getTopOrder(board.layers);
+        var placement = resolveNewLayerPlacement(board, settings);
         var layerData = {
             id: layerId,
+            layerType: LAYER_TYPE_PAINT,
+            parentId: placement.parentId,
             label: settings.label || ("Layer " + number),
             visible: true,
             opacity: normalizeLayerOpacity(settings.opacity),
             blocked: false,
             "order-from-the-bottom": 0,
             active: false,
-            selected: false
+            selected: false,
+            createdAt: Date.now()
         };
 
         board.layers.forEach(function(layer) {
-            if (layer.id === board.activeLayerId) {
-                activeOrder = getOrderFromBottom(layer);
-            }
-        });
-
-        board.layers.forEach(function(layer) {
-            if (getOrderFromBottom(layer) > activeOrder) {
+            if (getOrderFromBottom(layer) > placement.referenceOrder) {
                 layer["order-from-the-bottom"] = getOrderFromBottom(layer) + 1;
             }
         });
 
-        layerData["order-from-the-bottom"] = activeOrder + 1;
+        layerData["order-from-the-bottom"] = placement.referenceOrder + 1;
         board.layers.push(layerData);
 
         createLayerElement(board, layerId, layerData["order-from-the-bottom"]);
         syncLayerOrderInDom(board);
         setLayerOpacity(board, layerId, layerData.opacity);
-        setActiveLayer(board, layerId);
+        setActiveNode(board, layerId);
+        validateHierarchyInvariants(board);
 
         return cloneLayer(layerData);
     }
@@ -765,7 +1237,8 @@
         }
 
         duplicatedLayer = addLayer(board, {
-            label: (sourceLayer.label || "Layer") + " Copy"
+            label: (sourceLayer.label || "Layer") + " Copy",
+            insertAboveId: sourceLayer.id
         });
         if (!duplicatedLayer) {
             return null;
@@ -821,116 +1294,379 @@
         return cloneLayer(duplicatedLayerData);
     }
 
-    // Removes a layer from a board: deletes its entry from the board's layers data
-    // structure and removes the matching <li> from the board's <ol>. The previous
-    // layer (or the first one) becomes the active/selected layer. Any layer,
-    // including the background, can be removed while at least one other layer
-    // remains. Returns true when the layer was removed.
-    function removeLayer(board, layerId) {
-        var layers = board.layers;
-        var index = -1;
-        var target = null;
-        var activeOrder;
-        var nextLayer;
-        var i;
+    function getNextFolderNumber(board) {
+        board.folderSequence = (board.folderSequence || 0) + 1;
+        return board.folderSequence;
+    }
 
-        for (i = 0; i < layers.length; i++) {
-            if (layers[i].id === layerId) {
-                index = i;
-                target = layers[i];
-                break;
-            }
+    // board.id + Date.now() with a numeric suffix on collision, per the
+    // folders data contract - IDs are never rewritten later, only guarded
+    // against clashing with an existing one at creation time.
+    function generateFolderId(board) {
+        var base = board.id + "-folder-" + Date.now();
+        var id = base;
+        var suffix = 1;
+
+        while (findLayerNodeById(board.layers, id)) {
+            suffix += 1;
+            id = base + "-" + suffix;
         }
 
-        if (!target ||
-            layers.length <= 1 ||
-            (target.blocked && !target.background)) {
+        return id;
+    }
+
+    // Creates an empty, expanded folder as a sibling of the focused node (or
+    // at root, directly above Background, when nothing is focused), using
+    // that node's own parent. Unlike addLayer, a folder never nests inside
+    // the focused node even when that node is itself a folder - the new
+    // folder is always a sibling, per the folders interaction rules. Returns
+    // a copy of the new folder.
+    function addFolder(board, options) {
+        var settings = options || {};
+        var number = getNextFolderNumber(board);
+        var folderId = generateFolderId(board);
+        var backgroundLayer = board.layers.filter(function(layer) {
+            return layer.background;
+        })[0] || null;
+        var reference = findLayerNodeById(board.layers, board.activeNodeId || board.activeLayerId) ||
+            backgroundLayer;
+        var parentId = reference ? getParentId(reference) : null;
+        var referenceOrder = reference ? getOrderFromBottom(reference) : getTopOrder(board.layers);
+        var folderData = {
+            id: folderId,
+            layerType: LAYER_TYPE_FOLDER,
+            parentId: parentId,
+            label: settings.label || ("Group " + number),
+            visible: true,
+            blocked: false,
+            "order-from-the-bottom": 0,
+            selected: false,
+            expanded: true,
+            createdAt: Date.now()
+        };
+
+        board.layers.forEach(function(layer) {
+            if (getOrderFromBottom(layer) > referenceOrder) {
+                layer["order-from-the-bottom"] = getOrderFromBottom(layer) + 1;
+            }
+        });
+
+        folderData["order-from-the-bottom"] = referenceOrder + 1;
+        board.layers.push(folderData);
+
+        setActiveNode(board, folderId);
+        validateHierarchyInvariants(board);
+
+        return cloneLayer(folderData);
+    }
+
+    // Moves nodeId - a paint layer or an entire folder subtree, relocated as
+    // one contiguous block - to be a child of targetParentId (null for root),
+    // positioned immediately above targetBeforeId among its new siblings, or
+    // at the top of that parent's children when targetBeforeId is omitted
+    // (the default for dropping directly on a folder). Rejects Background,
+    // parenting under a non-folder, and parenting under nodeId itself or one
+    // of its own descendants. Returns true on success.
+    function moveLayerNode(board, nodeId, targetParentId, targetBeforeId) {
+        var node = findLayerNodeById(board.layers, nodeId);
+        var newParentId = targetParentId || null;
+        var newParent;
+        var movingIds;
+        var siblings;
+        var insertAt;
+
+        if (!node || node.background) {
+            return false;
+        }
+
+        if (newParentId) {
+            newParent = findLayerNodeById(board.layers, newParentId);
+            if (!newParent || !isFolderLayer(newParent)) {
+                return false;
+            }
+        }
+        if (isSelfOrDescendant(board.layers, nodeId, newParentId)) {
+            return false;
+        }
+
+        movingIds = getSubtreeIds(board.layers, nodeId);
+        siblings = getChildLayers(board.layers, newParentId).filter(function(layer) {
+            return movingIds.indexOf(layer.id) < 0;
+        });
+
+        insertAt = targetBeforeId ?
+            siblings.map(function(layer) {
+                return layer.id;
+            }).indexOf(targetBeforeId) :
+            0;
+        if (insertAt < 0) {
+            insertAt = 0;
+        }
+
+        siblings.splice(insertAt, 0, node);
+        siblings.forEach(function(layer, index) {
+            layer["order-from-the-bottom"] = siblings.length - index;
+        });
+
+        node.parentId = newParentId;
+
+        board.layers = flattenLayerHierarchy(board.layers);
+        board.layers.forEach(function(layer, index) {
+            layer["order-from-the-bottom"] = board.layers.length - 1 - index;
+        });
+
+        syncLayerOrderInDom(board);
+        validateHierarchyInvariants(board);
+
+        return true;
+    }
+
+    // Removes folderId but keeps its direct children, reparenting them to the
+    // folder's own parent at the position the folder used to occupy (their
+    // relative order among themselves, already contiguous inside the folder's
+    // old block, carries over unchanged). Returns true on success.
+    function ungroupFolder(board, folderId) {
+        var folder = findLayerNodeById(board.layers, folderId);
+        var parentId;
+        var children;
+
+        if (!folder || !isFolderLayer(folder)) {
+            return false;
+        }
+
+        parentId = getParentId(folder);
+        children = getChildLayers(board.layers, folderId);
+        children.forEach(function(child) {
+            child.parentId = parentId;
+        });
+
+        board.layers = board.layers.filter(function(layer) {
+            return layer.id !== folderId;
+        });
+        board.layers = flattenLayerHierarchy(board.layers);
+        board.layers.forEach(function(layer, index) {
+            layer["order-from-the-bottom"] = board.layers.length - 1 - index;
+        });
+
+        syncLayerOrderInDom(board);
+        if (board.activeNodeId === folderId) {
+            setActiveNode(
+                board,
+                (children[0] && children[0].id) ||
+                    parentId ||
+                    (board.layers[0] && board.layers[0].id)
+            );
+        }
+        validateHierarchyInvariants(board);
+
+        return true;
+    }
+
+    // A layer's own `blocked` flag (never the inherited/effective one) still
+    // guards removal here, matching the pre-folders rule: an explicitly locked
+    // node (other than Background) cannot be deleted.
+    function isRemovableRoot(layer) {
+        return !layer.blocked || layer.background;
+    }
+
+    // After removing every node in subtreeLayers, could at least one paint
+    // layer still remain? Folders themselves never count.
+    function paintLayerSurvivesRemoval(allLayers, subtreeLayers) {
+        return countPaintLayers(allLayers) - countPaintLayers(subtreeLayers) >= 1;
+    }
+
+    // Ensures board.activeLayerId/board.canvas keep pointing at a real,
+    // remaining paint layer. Only removeLayer/removeLayers can invalidate it
+    // (a folder can never become active for painting), so this is the one
+    // place that needs to repair it after a deletion.
+    function ensureActivePaintLayer(board) {
+        var stillValid = board.layers.some(function(layer) {
+            return layer.id === board.activeLayerId && isPaintLayer(layer);
+        });
+        var fallback;
+
+        if (stillValid) {
+            return;
+        }
+
+        fallback = board.layers.filter(isPaintLayer)[0] || null;
+        if (fallback) {
+            setActiveLayer(board, fallback.id);
+        } else {
+            board.activeLayerId = null;
+        }
+    }
+
+    // Removes a node from a board. A folder is removed together with its
+    // whole subtree (one contiguous block); a paint layer removes just
+    // itself. Rejects the removal if the node (or the folder itself, for a
+    // subtree) is explicitly blocked, or if it would leave the document
+    // without any paint layer. Returns true when something was removed.
+    function removeLayer(board, layerId) {
+        var target = findLayerNodeById(board.layers, layerId);
+        var subtreeIds;
+        var subtreeLayers;
+        var activeOrder;
+        var nextNode;
+
+        if (!target || !isRemovableRoot(target)) {
+            return false;
+        }
+
+        subtreeIds = getSubtreeIds(board.layers, layerId);
+        subtreeLayers = board.layers.filter(function(layer) {
+            return subtreeIds.indexOf(layer.id) >= 0;
+        });
+        if (!paintLayerSurvivesRemoval(board.layers, subtreeLayers)) {
             return false;
         }
 
         activeOrder = getOrderFromBottom(target);
-        layers.splice(index, 1);
-
-        removeLayerElement(board, layerId);
-        normalizeOrders(layers);
+        board.layers = board.layers.filter(function(layer) {
+            return subtreeIds.indexOf(layer.id) < 0;
+        });
+        subtreeIds.forEach(function(id) {
+            removeLayerElement(board, id);
+        });
+        normalizeOrders(board.layers);
         syncLayerOrderInDom(board);
 
-        nextLayer = findLayerByOrder(layers, activeOrder - 1) ||
-            findLayerByOrder(layers, activeOrder) ||
-            layers[0] || null;
+        nextNode = findLayerByOrder(board.layers, activeOrder - 1) ||
+            findLayerByOrder(board.layers, activeOrder) ||
+            board.layers[0] || null;
 
-        if (nextLayer) {
-            setActiveLayer(board, nextLayer.id);
+        if (nextNode) {
+            setActiveNode(board, nextNode.id);
         } else {
-            board.activeLayerId = null;
+            board.activeNodeId = null;
         }
+        ensureActivePaintLayer(board);
+        validateHierarchyInvariants(board);
 
         return true;
     }
 
     function removeLayers(board, layerIds) {
         var selectedIds = layerIds || [];
-        var removableLayers;
+        var removableRoots;
+        var allSubtreeIds;
+        var subtreeLayers;
         var activeOrder;
-        var nextLayer;
+        var nextNode;
         var remainingSelectedIds;
 
-        if (!board || !board.layers || board.layers.length <= 1) {
+        if (!board || !board.layers || !board.layers.length) {
             return false;
         }
 
-        removableLayers = board.layers.filter(function(layer) {
-            return selectedIds.indexOf(layer.id) >= 0 &&
-                (!layer.blocked || layer.background);
+        removableRoots = board.layers.filter(function(layer) {
+            return selectedIds.indexOf(layer.id) >= 0 && isRemovableRoot(layer);
         });
-        if (!removableLayers.length) {
+        if (!removableRoots.length) {
             return false;
         }
 
-        if (removableLayers.length >= board.layers.length) {
-            removableLayers.pop();
+        function collectSubtreeIds() {
+            var ids = [];
+
+            removableRoots.forEach(function(root) {
+                getSubtreeIds(board.layers, root.id).forEach(function(id) {
+                    if (ids.indexOf(id) < 0) {
+                        ids.push(id);
+                    }
+                });
+            });
+
+            return ids;
         }
-        if (!removableLayers.length) {
+
+        allSubtreeIds = collectSubtreeIds();
+        subtreeLayers = board.layers.filter(function(layer) {
+            return allSubtreeIds.indexOf(layer.id) >= 0;
+        });
+
+        // Keeping every paint layer from being removed (e.g. a select-all
+        // delete) mirrors the old single-layer "always keep the last one"
+        // safety valve: drop whole subtrees from the removal set, most
+        // recently added first, until at least one paint layer survives.
+        while (!paintLayerSurvivesRemoval(board.layers, subtreeLayers) && removableRoots.length) {
+            removableRoots.pop();
+            allSubtreeIds = collectSubtreeIds();
+            subtreeLayers = board.layers.filter(function(layer) {
+                return allSubtreeIds.indexOf(layer.id) >= 0;
+            });
+        }
+        if (!removableRoots.length) {
             return false;
         }
 
         activeOrder = getOrderFromBottom(
-            removableLayers.filter(function(layer) {
+            subtreeLayers.filter(function(layer) {
                 return layer.id === board.activeLayerId;
-            })[0] || removableLayers[0]
+            })[0] || removableRoots[0]
         );
 
-        removableLayers.forEach(function(layer) {
-            removeLayerElement(board, layer.id);
+        allSubtreeIds.forEach(function(id) {
+            removeLayerElement(board, id);
         });
         board.layers = board.layers.filter(function(layer) {
-            return removableLayers.indexOf(layer) < 0;
+            return allSubtreeIds.indexOf(layer.id) < 0;
         });
         normalizeOrders(board.layers);
         syncLayerOrderInDom(board);
 
-        nextLayer = board.layers.filter(function(layer) {
-            return layer.id === board.activeLayerId;
-        })[0] ||
-            findLayerByOrder(board.layers, activeOrder - 1) ||
+        nextNode = findLayerByOrder(board.layers, activeOrder - 1) ||
             findLayerByOrder(board.layers, activeOrder) ||
             board.layers[0] || null;
-        remainingSelectedIds = (board.selectedLayerIds || []).filter(function(layerId) {
+        remainingSelectedIds = (board.selectedLayerIds || []).filter(function(id) {
             return board.layers.some(function(layer) {
-                return layer.id === layerId;
+                return layer.id === id;
             });
         });
-        if (nextLayer && remainingSelectedIds.indexOf(nextLayer.id) < 0) {
-            remainingSelectedIds.push(nextLayer.id);
+        if (nextNode && remainingSelectedIds.indexOf(nextNode.id) < 0) {
+            remainingSelectedIds.push(nextNode.id);
         }
 
-        return nextLayer ?
-            setLayerSelection(board, remainingSelectedIds, nextLayer.id) :
-            false;
+        if (nextNode) {
+            board.selectedLayerIds = remainingSelectedIds;
+            setActiveNode(board, nextNode.id);
+        } else {
+            board.activeNodeId = null;
+        }
+        ensureActivePaintLayer(board);
+        validateHierarchyInvariants(board);
+
+        return !!nextNode;
     }
 
     function setActiveLayer(board, layerId, paintTarget) {
         return setLayerSelection(board, [layerId], layerId, paintTarget);
+    }
+
+    // Type-agnostic sibling of setActiveLayer: marks nodeId as the focused
+    // paint-or-folder row (board.activeNodeId). A folder becomes the focused
+    // node without redirecting the canvas - board.activeLayerId/board.canvas
+    // only move when nodeId is a paint layer, via the existing setActiveLayer
+    // path (unchanged, so paint-only callers keep working exactly as before).
+    function setActiveNode(board, nodeId) {
+        var node = findLayerNodeById(board.layers, nodeId);
+
+        if (!node) {
+            return false;
+        }
+
+        board.activeNodeId = nodeId;
+
+        if (isPaintLayer(node)) {
+            return setActiveLayer(board, nodeId);
+        }
+
+        board.layers.forEach(function(layer) {
+            layer.selected = layer.id === nodeId;
+        });
+        board.selectedLayerIds = [nodeId];
+
+        return true;
     }
 
     function mergeSelectedLayers(board) {
@@ -945,18 +1681,22 @@
         var mergedLayer;
         var mergedElement;
         var mergedCanvas;
-        var orderedResult;
 
         if (!board || !board.layersElement) {
             return false;
         }
 
         selectedLayers = board.layers.filter(function(layer) {
-            return selectedIds.indexOf(layer.id) >= 0;
+            return selectedIds.indexOf(layer.id) >= 0 && isPaintLayer(layer);
         }).sort(function(a, b) {
             return getOrderFromBottom(a) - getOrderFromBottom(b);
         });
         if (selectedLayers.length < 2) {
+            return false;
+        }
+        if (!selectedLayers.every(function(layer) {
+            return getParentId(layer) === getParentId(selectedLayers[0]);
+        })) {
             return false;
         }
 
@@ -981,7 +1721,7 @@
             var layerElement;
             var layerCanvas;
 
-            if (layer.visible === false) {
+            if (!isEffectivelyVisible(board.layers, layer)) {
                 return;
             }
 
@@ -1001,36 +1741,28 @@
         mergedLayerId = board.id + "-layer-" + number;
         mergedLayer = {
             id: mergedLayerId,
+            layerType: LAYER_TYPE_PAINT,
+            parentId: getParentId(selectedLayers[0]),
             label: "Layer " + number,
             visible: true,
             opacity: 100,
             blocked: false,
             "order-from-the-bottom": topSelectedOrder,
             active: true,
-            selected: true
+            selected: true,
+            createdAt: Date.now()
         };
 
         selectedLayers.forEach(function(layer) {
             removeLayerElement(board, layer.id);
         });
-        orderedResult = board.layers.filter(function(layer) {
-            return selectedIds.indexOf(layer.id) < 0;
-        }).map(function(layer) {
-            return {
-                layer: layer,
-                order: getOrderFromBottom(layer)
-            };
+        board.layers = board.layers.filter(function(layer) {
+            return selectedLayers.indexOf(layer) < 0;
         });
-        orderedResult.push({
-            layer: mergedLayer,
-            order: topSelectedOrder
-        });
-        orderedResult.sort(function(a, b) {
-            return a.order - b.order;
-        });
-        board.layers = orderedResult.map(function(item, index) {
-            item.layer["order-from-the-bottom"] = index;
-            return item.layer;
+        board.layers.push(mergedLayer);
+        board.layers = flattenLayerHierarchy(board.layers);
+        board.layers.forEach(function(layer, index) {
+            layer["order-from-the-bottom"] = board.layers.length - 1 - index;
         });
 
         mergedElement = createLayerElement(
@@ -1042,7 +1774,8 @@
         mergedCanvas.getContext("2d").drawImage(compositeCanvas, 0, 0);
         applyLayerOpacityToElement(mergedElement, mergedLayer.opacity);
         syncLayerOrderInDom(board);
-        setActiveLayer(board, mergedLayerId);
+        setActiveNode(board, mergedLayerId);
+        validateHierarchyInvariants(board);
         return cloneLayer(mergedLayer);
     }
 
@@ -1083,7 +1816,7 @@
             var layerElement;
             var layerCanvas;
 
-            if (layer.visible === false) {
+            if (!isEffectivelyVisible(board.layers, layer)) {
                 return;
             }
 
@@ -1147,7 +1880,7 @@
         });
         targetLayer = orderedLayers.filter(function(layer) {
             return layer.background;
-        })[0] || orderedLayers[0];
+        })[0] || orderedLayers.filter(isPaintLayer)[0] || orderedLayers[0];
         targetElement = getLayerElement(board, targetLayer.id);
         targetCanvas = targetElement && getLayerCanvas(board, targetLayer.id);
         compositeCanvas = createFlattenedCanvas(board);
@@ -1166,6 +1899,8 @@
             }
         });
 
+        targetLayer.layerType = LAYER_TYPE_PAINT;
+        targetLayer.parentId = null;
         targetLayer.label = "Background";
         targetLayer.visible = true;
         targetLayer.opacity = 100;
@@ -1185,6 +1920,24 @@
     }
 
     global.PaintBoardLayersManager = {
+        LAYER_TYPE_PAINT: LAYER_TYPE_PAINT,
+        LAYER_TYPE_FOLDER: LAYER_TYPE_FOLDER,
+        getLayerType: getLayerType,
+        isFolderLayer: isFolderLayer,
+        isPaintLayer: isPaintLayer,
+        getParentId: getParentId,
+        findLayerNodeById: findLayerNodeById,
+        getLayerParent: getLayerParent,
+        getLayerAncestors: getLayerAncestors,
+        isSelfOrDescendant: isSelfOrDescendant,
+        getChildLayers: getChildLayers,
+        getSubtreeIds: getSubtreeIds,
+        flattenLayerHierarchy: flattenLayerHierarchy,
+        isEffectivelyVisible: isEffectivelyVisible,
+        isEffectivelyBlocked: isEffectivelyBlocked,
+        countPaintLayers: countPaintLayers,
+        normalizeLayerHierarchy: normalizeLayerHierarchy,
+        validateHierarchyInvariants: validateHierarchyInvariants,
         cloneLayer: cloneLayer,
         createInitialLayers: createInitialLayers,
         createFlattenedCanvas: createFlattenedCanvas,
@@ -1198,12 +1951,16 @@
         getMaskFeather: getMaskFeather,
         applyMaskFeatherOptions: applyMaskFeatherOptions,
         addLayer: addLayer,
+        addFolder: addFolder,
+        moveLayerNode: moveLayerNode,
+        ungroupFolder: ungroupFolder,
         duplicateActiveLayer: duplicateActiveLayer,
         flattenImage: flattenImage,
         mergeSelectedLayers: mergeSelectedLayers,
         removeLayer: removeLayer,
         removeLayers: removeLayers,
         setActiveLayer: setActiveLayer,
+        setActiveNode: setActiveNode,
         setLayerSelection: setLayerSelection,
         setLayerBlocked: setLayerBlocked,
         setLayerOpacity: setLayerOpacity,

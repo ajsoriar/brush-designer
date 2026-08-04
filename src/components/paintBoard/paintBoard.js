@@ -28,6 +28,21 @@
         return [];
     }
 
+    function normalizeInitialLayers(layers) {
+        var manager = global.PaintBoardLayersManager;
+        var result;
+
+        if (!manager || !manager.normalizeLayerHierarchy) {
+            return layers || [];
+        }
+
+        result = manager.normalizeLayerHierarchy(layers || []);
+        (result.warnings || []).forEach(function(warning) {
+            console.warn("[paintBoard] normalized layer hierarchy: " + warning);
+        });
+        return result.layers;
+    }
+
     var PAINT_TOOL_MODES = {
         SQUARED_POINTS: "SQUARED-POINTS",
         PENCIL_TOOL: "PENCIL-TOOL",
@@ -1012,7 +1027,9 @@
             paintColor: getOppositeColor(config.backgroundColor),
             brushSize: config.brushSize,
             useLayers: config.useLayers,
-            layers: config.layers || (config.useLayers ? createInitialLayers(boardId) : []),
+            layers: normalizeInitialLayers(
+                config.layers || (config.useLayers ? createInitialLayers(boardId) : [])
+            ),
             selectedLayerIds: [baseLayerId],
             layerSequence: 1,
             getLayers: function() {
@@ -1069,6 +1086,56 @@
                 }
 
                 return null;
+            },
+            addFolder: function(options) {
+                var folder;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.addFolder) {
+                    folder = global.PaintBoardLayersManager.addFolder(board, options);
+
+                    if (folder) {
+                        notifyContentChange(board);
+                    }
+
+                    return folder;
+                }
+
+                return null;
+            },
+            moveLayerNode: function(nodeId, targetParentId, targetBeforeId) {
+                var moved;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.moveLayerNode) {
+                    moved = global.PaintBoardLayersManager.moveLayerNode(
+                        board,
+                        nodeId,
+                        targetParentId,
+                        targetBeforeId
+                    );
+
+                    if (moved) {
+                        notifyContentChange(board);
+                    }
+
+                    return moved;
+                }
+
+                return false;
+            },
+            ungroupFolder: function(folderId) {
+                var ungrouped;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.ungroupFolder) {
+                    ungrouped = global.PaintBoardLayersManager.ungroupFolder(board, folderId);
+
+                    if (ungrouped) {
+                        notifyContentChange(board);
+                    }
+
+                    return ungrouped;
+                }
+
+                return false;
             },
             removeLayer: function(layerId) {
                 var previousCanvas = board.inputCanvas || board.canvas;
