@@ -352,3 +352,221 @@ test("mergeSelectedLayers merges same-parent paint layers and keeps that parentI
     assert.equal(manager.findLayerNodeById(board.layers, "b"), null);
     assert.equal(manager.validateHierarchyInvariants(board), true);
 });
+
+test("setLayerSelection keeps activeNodeId aligned with the active paint layer", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 2),
+        paint("layer-1", 1)
+    ]);
+
+    board.activeNodeId = "group-1";
+
+    assert.equal(manager.setLayerSelection(board, ["layer-1"], "layer-1"), true);
+    assert.equal(board.activeNodeId, "layer-1");
+    assert.equal(board.activeLayerId, "layer-1");
+});
+
+test("folder visibility synchronizes descendant paint elements without overwriting child flags", function() {
+    var layers = [
+        background("bg", 0),
+        folder("group-1", 3),
+        paint("visible-child", 2, { parentId: "group-1" }),
+        paint("hidden-child", 1, { parentId: "group-1", visible: false })
+    ];
+    var board = makeBoard(layers);
+    var visibleElement = board.layersElement.querySelector('[data-layer="visible-child"]');
+    var hiddenElement = board.layersElement.querySelector('[data-layer="hidden-child"]');
+
+    assert.equal(manager.setLayerVisibility(board, "group-1", false), true);
+    assert.equal(visibleElement.style.display, "none");
+    assert.equal(hiddenElement.style.display, "none");
+
+    assert.equal(manager.setLayerVisibility(board, "group-1", true), true);
+    assert.equal(visibleElement.style.display, "");
+    assert.equal(hiddenElement.style.display, "none");
+    assert.equal(manager.findLayerNodeById(board.layers, "hidden-child").visible, false);
+});
+
+test("setFolderExpanded persists only on folder nodes", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 1, { expanded: true })
+    ]);
+
+    assert.equal(manager.setFolderExpanded(board, "group-1", false), true);
+    assert.equal(board.layers[1].expanded, false);
+    assert.equal(manager.setFolderExpanded(board, "bg", false), false);
+});
+
+test("moving a paint layer into and out of a hidden folder synchronizes its display", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        paint("loose", 1),
+        folder("hidden-group", 2, { visible: false })
+    ]);
+    var element = board.layersElement.querySelector('[data-layer="loose"]');
+
+    assert.equal(manager.moveLayerNode(board, "loose", "hidden-group", null), true);
+    assert.equal(element.style.display, "none");
+
+    assert.equal(manager.moveLayerNode(board, "loose", null, "bg"), true);
+    assert.equal(element.style.display, "");
+});
+
+test("effective blocking is inherited from ancestor folders", function() {
+    var layers = [
+        folder("locked-group", 1, { blocked: true }),
+        paint("child", 0, { parentId: "locked-group" })
+    ];
+
+    assert.equal(manager.isEffectivelyBlocked(layers, layers[1]), true);
+    layers[0].blocked = false;
+    assert.equal(manager.isEffectivelyBlocked(layers, layers[1]), false);
+});
+
+test("mergeSelectedLayers rejects a folder plus two valid paint layers", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 3),
+        paint("a", 1, { parentId: "group-1" }),
+        paint("b", 2, { parentId: "group-1" })
+    ]);
+
+    board.selectedLayerIds = ["group-1", "a", "b"];
+
+    assert.equal(manager.mergeSelectedLayers(board), false);
+    assert.ok(manager.findLayerNodeById(board.layers, "a"));
+    assert.ok(manager.findLayerNodeById(board.layers, "b"));
+});
+
+test("moveLayerNode rejects an invalid or self targetBeforeId", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        paint("a", 1),
+        paint("b", 2)
+    ]);
+    var before = ids(board.layers);
+
+    assert.equal(manager.moveLayerNode(board, "a", null, "missing"), false);
+    assert.equal(manager.moveLayerNode(board, "a", null, "a"), false);
+    assert.deepEqual(ids(board.layers), before);
+});
+
+test("flattenImage resets activeNodeId to the surviving paint layer", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group-1", 2),
+        paint("child", 1, { parentId: "group-1" })
+    ]);
+
+    board.activeLayerId = "child";
+    board.activeNodeId = "group-1";
+
+    assert.equal(manager.flattenImage(board), true);
+    assert.equal(board.layers.length, 1);
+    assert.equal(board.activeLayerId, "bg");
+    assert.equal(board.activeNodeId, "bg");
+});
+
+test("moveLayerNode with insertAfter places the node immediately below the reference", function() {
+    // Top-first before: c, b, a, bg. Moving "c" after "a" should slot it
+    // between a and bg, leaving b's position untouched.
+    var board = makeBoard([
+        background("bg", 0),
+        paint("a", 1),
+        paint("b", 2),
+        paint("c", 3)
+    ]);
+
+    var moved = manager.moveLayerNode(board, "c", null, "a", true);
+
+    assert.equal(moved, true);
+    var rootOrder = manager.getChildLayers(board.layers, null).map(function(l) { return l.id; });
+
+    assert.deepEqual(rootOrder, ["b", "a", "c", "bg"]);
+});
+
+test("getTopLevelNodeIds drops a selected descendant whose ancestor is also selected", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        folder("group", 2),
+        paint("child", 1, { parentId: "group" })
+    ]);
+
+    assert.deepEqual(manager.getTopLevelNodeIds(board.layers, ["group", "child"]), ["group"]);
+    assert.deepEqual(manager.getTopLevelNodeIds(board.layers, ["child"]), ["child"]);
+});
+
+test("moveLayerNodes preserves relative order when inserting before a fixed reference", function() {
+    // Top-first before: d, c, b, a, bg. Moving {a, b} (b currently above a)
+    // to just before "d" must keep b above a at the new position.
+    var board = makeBoard([
+        background("bg", 0),
+        paint("a", 1),
+        paint("b", 2),
+        paint("c", 3),
+        paint("d", 4)
+    ]);
+
+    var moved = manager.moveLayerNodes(board, ["a", "b"], null, "d", false);
+
+    assert.equal(moved, true);
+    var rootOrder = manager.getChildLayers(board.layers, null).map(function(l) { return l.id; });
+
+    assert.deepEqual(rootOrder, ["b", "a", "d", "c", "bg"]);
+});
+
+test("moveLayerNodes preserves relative order when dropped at the top of a folder", function() {
+    // Top-first before: y, x, bg (y above x). Moving both into an empty
+    // folder "at the top" must keep y above x inside the folder too.
+    var board = makeBoard([
+        background("bg", 0),
+        paint("x", 1),
+        paint("y", 2),
+        folder("group", 3)
+    ]);
+
+    var moved = manager.moveLayerNodes(board, ["x", "y"], "group", null, false);
+
+    assert.equal(moved, true);
+    var groupChildren = manager.getChildLayers(board.layers, "group").map(function(l) { return l.id; });
+
+    assert.deepEqual(groupChildren, ["y", "x"]);
+});
+
+test("moveLayerNodes preserves relative order when inserting after a fixed reference", function() {
+    // Top-first before: z, y, x, bg (y above x). Moving both after "z" must
+    // keep y above x at the new position.
+    var board = makeBoard([
+        background("bg", 0),
+        paint("x", 1),
+        paint("y", 2),
+        paint("z", 3)
+    ]);
+
+    var moved = manager.moveLayerNodes(board, ["x", "y"], null, "z", true);
+
+    assert.equal(moved, true);
+    var rootOrder = manager.getChildLayers(board.layers, null).map(function(l) { return l.id; });
+
+    assert.deepEqual(rootOrder, ["z", "y", "x", "bg"]);
+});
+
+test("moveLayerNodes moves only the top-level node when a folder and its own child are both requested", function() {
+    var board = makeBoard([
+        background("bg", 0),
+        paint("other", 3),
+        folder("outer", 2),
+        paint("innerChild", 1, { parentId: "outer" })
+    ]);
+
+    var moved = manager.moveLayerNodes(board, ["outer", "innerChild"], null, "other", true);
+
+    assert.equal(moved, true);
+    var rootOrder = manager.getChildLayers(board.layers, null).map(function(l) { return l.id; });
+
+    assert.deepEqual(rootOrder, ["other", "outer", "bg"]);
+    assert.equal(manager.findLayerNodeById(board.layers, "innerChild").parentId, "outer");
+    assert.equal(manager.validateHierarchyInvariants(board), true);
+});

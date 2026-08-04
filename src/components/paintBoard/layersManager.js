@@ -971,6 +971,7 @@
 
         board.activeLayerElement = listItem;
         board.activeLayerId = activeLayerId;
+        board.activeNodeId = activeLayerId;
         board.activePaintTarget = target;
         board.inputCanvas = getLayerCanvas(board, activeLayerId);
         board.selectedLayerIds = validSelectedIds.slice();
@@ -1000,14 +1001,36 @@
         return true;
     }
 
-    // Shows/hides a layer on the board DOM by toggling display on its <li>.
-    // The layer visibility flag is also synchronized in board.layers.
+    // Applies each paint layer's own visibility together with the visibility
+    // inherited from all ancestor folders. Folder nodes have no board DOM
+    // element, so their state is reflected through their paint descendants.
+    function syncEffectiveLayerVisibility(board) {
+        if (!board || !board.layers) {
+            return;
+        }
+
+        board.layers.forEach(function(layer) {
+            var listItem;
+
+            if (!isPaintLayer(layer)) {
+                return;
+            }
+
+            listItem = getLayerElement(board, layer.id);
+            if (listItem) {
+                listItem.style.display = isEffectivelyVisible(board.layers, layer) ?
+                    "" :
+                    "none";
+            }
+        });
+    }
+
+    // Updates a paint or folder node's own flag, then reapplies effective
+    // visibility to every paint canvas. Returns true for folders too, even
+    // though folders intentionally have no <li> in the board canvas stack.
     function setLayerVisibility(board, layerId, visible) {
         var isVisible = visible !== false;
-        var listItem = null;
         var layerFound = false;
-
-        listItem = getLayerElement(board, layerId);
 
         board.layers.forEach(function(layer) {
             if (layer.id === layerId) {
@@ -1016,11 +1039,24 @@
             }
         });
 
-        if (listItem) {
-            listItem.style.display = isVisible ? "" : "none";
+        if (layerFound) {
+            syncEffectiveLayerVisibility(board);
         }
 
-        return layerFound && !!listItem;
+        return layerFound;
+    }
+
+    // Expanded is presentation metadata owned by the board's folder node, so
+    // rebuilding/synchronizing the Layers panel preserves the user's choice.
+    function setFolderExpanded(board, folderId, expanded) {
+        var folder = findLayerNodeById(board.layers, folderId);
+
+        if (!isFolderLayer(folder)) {
+            return false;
+        }
+
+        folder.expanded = expanded !== false;
+        return true;
     }
 
     // Synchronizes layer opacity in board data and DOM. Opacity is stored as an
@@ -1206,6 +1242,7 @@
 
         createLayerElement(board, layerId, layerData["order-from-the-bottom"]);
         syncLayerOrderInDom(board);
+        syncEffectiveLayerVisibility(board);
         setLayerOpacity(board, layerId, layerData.opacity);
         setActiveNode(board, layerId);
         validateHierarchyInvariants(board);
@@ -1283,11 +1320,7 @@
                 applyLayerMaskToElement(board, duplicatedLayerData.id);
             }
         }
-        if (getLayerElement(board, duplicatedLayerData.id)) {
-            getLayerElement(board, duplicatedLayerData.id).style.display = duplicatedLayerData.visible ?
-                "" :
-                "none";
-        }
+        syncEffectiveLayerVisibility(board);
         setLayerOpacity(board, duplicatedLayerData.id, duplicatedLayerData.opacity);
 
         setActiveLayer(board, duplicatedLayerData.id);
@@ -1362,15 +1395,17 @@
 
     // Moves nodeId - a paint layer or an entire folder subtree, relocated as
     // one contiguous block - to be a child of targetParentId (null for root),
-    // positioned immediately above targetBeforeId among its new siblings, or
-    // at the top of that parent's children when targetBeforeId is omitted
-    // (the default for dropping directly on a folder). Rejects Background,
-    // parenting under a non-folder, and parenting under nodeId itself or one
-    // of its own descendants. Returns true on success.
-    function moveLayerNode(board, nodeId, targetParentId, targetBeforeId) {
+    // positioned immediately above targetBeforeId among its new siblings (or
+    // immediately below it when insertAfter is true), or at the top of that
+    // parent's children when targetBeforeId is omitted (the default for
+    // dropping directly on a folder). Rejects Background, parenting under a
+    // non-folder, and parenting under nodeId itself or one of its own
+    // descendants. Returns true on success.
+    function moveLayerNode(board, nodeId, targetParentId, targetBeforeId, insertAfter) {
         var node = findLayerNodeById(board.layers, nodeId);
         var newParentId = targetParentId || null;
         var newParent;
+        var targetBefore;
         var movingIds;
         var siblings;
         var insertAt;
@@ -1389,6 +1424,18 @@
             return false;
         }
 
+        if (targetBeforeId) {
+            if (targetBeforeId === nodeId) {
+                return false;
+            }
+            targetBefore = findLayerNodeById(board.layers, targetBeforeId);
+            if (!targetBefore ||
+                getParentId(targetBefore) !== newParentId ||
+                getSubtreeIds(board.layers, nodeId).indexOf(targetBeforeId) >= 0) {
+                return false;
+            }
+        }
+
         movingIds = getSubtreeIds(board.layers, nodeId);
         siblings = getChildLayers(board.layers, newParentId).filter(function(layer) {
             return movingIds.indexOf(layer.id) < 0;
@@ -1401,6 +1448,9 @@
             0;
         if (insertAt < 0) {
             insertAt = 0;
+        }
+        if (insertAfter && targetBeforeId) {
+            insertAt += 1;
         }
 
         siblings.splice(insertAt, 0, node);
@@ -1416,9 +1466,56 @@
         });
 
         syncLayerOrderInDom(board);
+        syncEffectiveLayerVisibility(board);
         validateHierarchyInvariants(board);
 
         return true;
+    }
+
+    // Of the given nodeIds, keeps only those whose ancestor chain does not
+    // already contain another id from the same list - moving an ancestor
+    // already relocates its whole subtree, so a selected descendant is
+    // redundant (and would otherwise fight the ancestor's own move).
+    function getTopLevelNodeIds(layers, nodeIds) {
+        return nodeIds.filter(function(id) {
+            var node = findLayerNodeById(layers, id);
+
+            if (!node) {
+                return false;
+            }
+
+            return !getLayerAncestors(layers, node).some(function(ancestor) {
+                return nodeIds.indexOf(ancestor.id) >= 0;
+            });
+        });
+    }
+
+    // Moves every top-level node among nodeIds to the same target position,
+    // preserving their relative top-to-bottom order - the multi-selection
+    // counterpart of moveLayerNode. Calls to moveLayerNode() for a fixed
+    // "before an existing sibling" reference must run oldest-on-top-first
+    // (forward) so each new node lands just above the reference and below
+    // the previously placed ones; a "top of parent" or "after a reference"
+    // target instead has every node compete for the same fixed slot, so
+    // processing must run in reverse to end up in the original order. Returns
+    // true if at least one node moved.
+    function moveLayerNodes(board, nodeIds, targetParentId, targetBeforeId, insertAfter) {
+        var topLevelIds = getTopLevelNodeIds(board.layers, nodeIds || []);
+        var topFirstIds = topLevelIds.slice().sort(function(a, b) {
+            return getOrderFromBottom(findLayerNodeById(board.layers, b)) -
+                getOrderFromBottom(findLayerNodeById(board.layers, a));
+        });
+        var fixedSlotTarget = !targetBeforeId || insertAfter;
+        var orderedIds = fixedSlotTarget ? topFirstIds.slice().reverse() : topFirstIds;
+        var movedAny = false;
+
+        orderedIds.forEach(function(id) {
+            if (moveLayerNode(board, id, targetParentId, targetBeforeId, insertAfter)) {
+                movedAny = true;
+            }
+        });
+
+        return movedAny;
     }
 
     // Removes folderId but keeps its direct children, reparenting them to the
@@ -1449,6 +1546,7 @@
         });
 
         syncLayerOrderInDom(board);
+        syncEffectiveLayerVisibility(board);
         if (board.activeNodeId === folderId) {
             setActiveNode(
                 board,
@@ -1671,6 +1769,7 @@
 
     function mergeSelectedLayers(board) {
         var selectedIds = board && board.selectedLayerIds || [];
+        var selectedNodes;
         var selectedLayers;
         var topSelectedOrder;
         var referenceCanvas;
@@ -1686,14 +1785,18 @@
             return false;
         }
 
-        selectedLayers = board.layers.filter(function(layer) {
-            return selectedIds.indexOf(layer.id) >= 0 && isPaintLayer(layer);
-        }).sort(function(a, b) {
-            return getOrderFromBottom(a) - getOrderFromBottom(b);
+        selectedNodes = board.layers.filter(function(layer) {
+            return selectedIds.indexOf(layer.id) >= 0;
         });
-        if (selectedLayers.length < 2) {
+        if (selectedNodes.length < 2 || selectedNodes.some(function(layer) {
+            return !isPaintLayer(layer);
+        })) {
             return false;
         }
+
+        selectedLayers = selectedNodes.sort(function(a, b) {
+            return getOrderFromBottom(a) - getOrderFromBottom(b);
+        });
         if (!selectedLayers.every(function(layer) {
             return getParentId(layer) === getParentId(selectedLayers[0]);
         })) {
@@ -1915,7 +2018,7 @@
         targetElement.style.display = "";
         targetElement.style.opacity = "1";
         targetElement.style.zIndex = "0";
-        setActiveLayer(board, targetLayer.id);
+        setActiveNode(board, targetLayer.id);
         return true;
     }
 
@@ -1935,6 +2038,7 @@
         flattenLayerHierarchy: flattenLayerHierarchy,
         isEffectivelyVisible: isEffectivelyVisible,
         isEffectivelyBlocked: isEffectivelyBlocked,
+        syncEffectiveLayerVisibility: syncEffectiveLayerVisibility,
         countPaintLayers: countPaintLayers,
         normalizeLayerHierarchy: normalizeLayerHierarchy,
         validateHierarchyInvariants: validateHierarchyInvariants,
@@ -1953,6 +2057,8 @@
         addLayer: addLayer,
         addFolder: addFolder,
         moveLayerNode: moveLayerNode,
+        moveLayerNodes: moveLayerNodes,
+        getTopLevelNodeIds: getTopLevelNodeIds,
         ungroupFolder: ungroupFolder,
         duplicateActiveLayer: duplicateActiveLayer,
         flattenImage: flattenImage,
@@ -1966,6 +2072,7 @@
         setLayerOpacity: setLayerOpacity,
         setLayerMask: setLayerMask,
         setLayerVisibility: setLayerVisibility,
+        setFolderExpanded: setFolderExpanded,
         setLayersOrder: setLayersOrder
     };
 

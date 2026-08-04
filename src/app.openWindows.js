@@ -2137,9 +2137,13 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 updateLayersPanelFooterState(appLayersPanel);
             },
             onSelectionChange: function(layers, activeLayer) {
+                // A folder active node is routed through onActiveNodeChange
+                // instead (setActiveNode), which knows not to redirect the
+                // board's paint-only activeLayerId/canvas to it.
                 if (activePaintBoard &&
                     activePaintBoard.setLayerSelection &&
-                    activeLayer) {
+                    activeLayer &&
+                    activeLayer.layerType !== "folder") {
                     activePaintBoard.setLayerSelection(
                         layers.map(function(layer) {
                             return layer.id;
@@ -2151,6 +2155,17 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     );
                 }
                 updateLayersPanelFooterState(appLayersPanel);
+            },
+            onActiveNodeChange: function(node) {
+                if (activePaintBoard && activePaintBoard.setActiveNode && node) {
+                    activePaintBoard.setActiveNode(node.id);
+                }
+                updateLayersPanelFooterState(appLayersPanel);
+            },
+            onFolderExpandedChange: function(folder, expanded) {
+                if (activePaintBoard && activePaintBoard.setFolderExpanded && folder) {
+                    activePaintBoard.setFolderExpanded(folder.id, expanded);
+                }
             },
             onLayerVisibilityChange: function(layer, visible) {
                 if (activePaintBoard && activePaintBoard.setLayerVisibility && layer) {
@@ -2184,6 +2199,21 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             onLayersReorder: function(layers) {
                 if (activePaintBoard && activePaintBoard.setLayersOrder) {
                     activePaintBoard.setLayersOrder(layers);
+                }
+            },
+            onLayerHierarchyChange: function(change) {
+                if (!activePaintBoard || !activePaintBoard.moveLayerNodes || !change) {
+                    return;
+                }
+
+                if (activePaintBoard.moveLayerNodes(
+                    change.nodeIds,
+                    change.targetParentId,
+                    change.targetBeforeId,
+                    change.insertAfter
+                )) {
+                    syncLayersPanelLayers(activePaintBoard);
+                    updateLayersPanelFooterState(appLayersPanel);
                 }
             }
         });
@@ -2250,6 +2280,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function updateLayersPanelContextMenuState(layersPanel) {
         var selectedLayers;
         var layers;
+        var activeNode;
+        var isFolderActive;
+        var remainingPaintCount;
+        var canMerge;
 
         if (!appLayersContextMenu || !layersPanel) {
             return;
@@ -2257,17 +2291,36 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
         selectedLayers = layersPanel.getSelectedLayers();
         layers = layersPanel.getLayers();
+        activeNode = layersPanel.getActiveNode ? layersPanel.getActiveNode() : null;
+        isFolderActive = !!activeNode && activeNode.layerType === "folder";
+        // Same paint-count rule as updateLayersPanelFooterState's Remove
+        // button: a selected folder removes its whole subtree, so only
+        // remaining paint layers (never folders) keep the document non-empty.
+        remainingPaintCount = layers.filter(function(layer) {
+            return layer.layerType !== "folder";
+        }).length - selectedLayers.filter(function(layer) {
+            return layer.layerType !== "folder" &&
+                (!layer.blocked || layer.background);
+        }).length;
+        canMerge = selectedLayers.length > 1 &&
+            selectedLayers.every(function(layer) {
+                return layer.layerType !== "folder";
+            }) &&
+            selectedLayers.every(function(layer) {
+                return (layer.parentId || null) === (selectedLayers[0].parentId || null);
+            });
+
         appLayersContextMenu.setItemEnabled(
             "deleteLayer",
-            layers.length > 1 && selectedLayers.some(function(layer) {
+            remainingPaintCount >= 1 && selectedLayers.some(function(layer) {
                 return !layer.blocked || layer.background;
             })
         );
+        appLayersContextMenu.setItemEnabled("mergeSelectedLayers", canMerge);
         appLayersContextMenu.setItemEnabled(
-            "mergeSelectedLayers",
-            selectedLayers.length > 1
+            "duplicateLayer",
+            !isFolderActive && !!layersPanel.getActiveLayer()
         );
-        appLayersContextMenu.setItemEnabled("duplicateLayer", !!layersPanel.getActiveLayer());
     }
 
     function executeApplicationMenuAction(action) {
@@ -3746,6 +3799,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
     function renderLayersPanelFooter(footerElement, layersPanel) {
         var addButton;
+        var addFolderButton;
         var removeButton;
         var addMaskButton;
         var removeMaskButton;
@@ -3758,14 +3812,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             '<div class="layers-panel-footer-row">',
                 '<button class="layers-panel-footer-btn layers-panel-add-btn" type="button" title="Add layer" aria-label="Add layer">+</button>',
                 '<button class="layers-panel-footer-btn layers-panel-remove-btn" type="button" title="Remove layer" aria-label="Remove layer">\u2212</button>',
+                '<button class="layers-panel-footer-btn layers-panel-add-folder-btn" type="button" title="Add folder" aria-label="Add folder">Add Folder</button>',
             '</div>',
             '<div class="layers-panel-footer-row">',
                 '<button class="layers-panel-footer-btn layers-panel-add-mask-btn" type="button" title="Add mask" aria-label="Add mask">Add Mask</button>',
-                '<button class="layers-panel-footer-btn layers-panel-remove-mask-btn" type="button" title="Remove mask" aria-label="Remove mask">Remove Mask</button>',
+                '<button class="layers-panel-footer-btn layers-panel-remove-mask-btn" type="button" title="Remove mask" aria-label="Remove mask">Rem. Mask</button>',
             '</div>'
         ].join("");
 
         addButton = footerElement.querySelector(".layers-panel-add-btn");
+        addFolderButton = footerElement.querySelector(".layers-panel-add-folder-btn");
         removeButton = footerElement.querySelector(".layers-panel-remove-btn");
         addMaskButton = footerElement.querySelector(".layers-panel-add-mask-btn");
         removeMaskButton = footerElement.querySelector(".layers-panel-remove-mask-btn");
@@ -3779,6 +3835,15 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             }
 
             layersPanel.addLayer();
+        });
+        addFolderButton.addEventListener("click", function() {
+            if (!activePaintBoard || !activePaintBoard.addFolder) {
+                return;
+            }
+
+            activePaintBoard.addFolder();
+            syncLayersPanelLayers(activePaintBoard);
+            updateLayersPanelFooterState(layersPanel);
         });
         removeButton.addEventListener("click", function() {
             if (activePaintBoard && activePaintBoard.removeLayers) {
@@ -3805,6 +3870,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function updateLayersPanelFooterState(layersPanel) {
         var footerElement;
         var removeButton;
+        var addFolderButton;
         var addMaskButton;
         var removeMaskButton;
         var blockButton;
@@ -3812,8 +3878,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var opacityValue;
         var activeTargetLabel;
         var activeLayer;
+        var activeNode;
+        var isFolderActive;
         var selectedLayers;
         var removableSelectedCount;
+        var remainingPaintCount;
         var hasMask;
         var layers;
         var activeOpacity;
@@ -3825,6 +3894,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         footerElement = layersPanel.element.closest(".wm-window");
         removeButton = footerElement &&
             footerElement.querySelector(".layers-panel-remove-btn");
+        addFolderButton = footerElement &&
+            footerElement.querySelector(".layers-panel-add-folder-btn");
         addMaskButton = footerElement &&
             footerElement.querySelector(".layers-panel-add-mask-btn");
         removeMaskButton = footerElement &&
@@ -3838,6 +3909,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         activeTargetLabel = footerElement &&
             footerElement.querySelector(".layers-panel-active-target-label");
         activeLayer = layersPanel.getActiveLayer && layersPanel.getActiveLayer();
+        activeNode = layersPanel.getActiveNode ?
+            layersPanel.getActiveNode() :
+            activeLayer;
+        isFolderActive = !!activeNode && activeNode.layerType === "folder";
         selectedLayers = layersPanel.getSelectedLayers ?
             layersPanel.getSelectedLayers() :
             [];
@@ -3856,17 +3931,34 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         removableSelectedCount = selectedLayers.filter(function(layer) {
             return !layer.blocked || layer.background;
         }).length;
+        // A selected folder's whole subtree is removed together, so a paint
+        // count (not layers.length, which also counts folders) is what
+        // decides whether Remove would leave the document without any paint
+        // layer - the same rule layersManager.removeLayer/removeLayers
+        // enforce board-side.
+        remainingPaintCount = layers.filter(function(layer) {
+            return layer.layerType !== "folder";
+        }).length - selectedLayers.filter(function(layer) {
+            return layer.layerType !== "folder" &&
+                (!layer.blocked || layer.background);
+        }).length;
 
         if (removeButton) {
-            removeButton.disabled = !removableSelectedCount ||
-                layers.length <= 1;
+            removeButton.disabled = !removableSelectedCount || remainingPaintCount < 1;
             removeButton.setAttribute(
                 "aria-disabled",
                 removeButton.disabled ? "true" : "false"
             );
         }
+        if (addFolderButton) {
+            addFolderButton.disabled = !activePaintBoard || !activePaintBoard.addFolder;
+            addFolderButton.setAttribute(
+                "aria-disabled",
+                addFolderButton.disabled ? "true" : "false"
+            );
+        }
         if (blockButton) {
-            blockButton.disabled = !activeLayer || !!activeLayer.background;
+            blockButton.disabled = !activeLayer || !!activeLayer.background || isFolderActive;
             blockButton.setAttribute(
                 "aria-disabled",
                 blockButton.disabled ? "true" : "false"
@@ -3875,21 +3967,22 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         if (addMaskButton) {
             addMaskButton.disabled = !activeLayer ||
                 !!activeLayer.background ||
-                hasMask;
+                hasMask ||
+                isFolderActive;
             addMaskButton.setAttribute(
                 "aria-disabled",
                 addMaskButton.disabled ? "true" : "false"
             );
         }
         if (removeMaskButton) {
-            removeMaskButton.disabled = !hasMask;
+            removeMaskButton.disabled = !hasMask || isFolderActive;
             removeMaskButton.setAttribute(
                 "aria-disabled",
                 removeMaskButton.disabled ? "true" : "false"
             );
         }
         if (opacityRange) {
-            opacityRange.disabled = !activeLayer;
+            opacityRange.disabled = !activeLayer || isFolderActive;
             opacityRange.value = String(activeOpacity);
             opacityRange.setAttribute(
                 "aria-disabled",
@@ -3900,10 +3993,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             opacityValue.textContent = activeOpacity + "%";
         }
         if (activeTargetLabel) {
-            activeTargetLabel.textContent = layersPanel.getActivePreview &&
-                layersPanel.getActivePreview() === "mask" ?
-                "Active Target: Mask" :
-                "Active Target: Layer";
+            activeTargetLabel.textContent = isFolderActive ?
+                "Active Target: Folder" :
+                (layersPanel.getActivePreview && layersPanel.getActivePreview() === "mask" ?
+                    "Active Target: Mask" :
+                    "Active Target: Layer");
         }
     }
 
