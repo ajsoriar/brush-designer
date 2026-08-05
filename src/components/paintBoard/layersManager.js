@@ -1097,6 +1097,19 @@
         return layerFound;
     }
 
+    function setLayerLabel(board, layerId, label) {
+        var layerFound = false;
+
+        board.layers.forEach(function(layer) {
+            if (layer.id === layerId) {
+                layer.label = String(label || "");
+                layerFound = true;
+            }
+        });
+
+        return layerFound;
+    }
+
     // Synchronizes mask metadata in the board-owned layers data. Passing null
     // removes the mask. Background layers never accept masks.
     function setLayerMask(board, layerId, mask) {
@@ -2218,6 +2231,7 @@
         setActiveNode: setActiveNode,
         setLayerSelection: setLayerSelection,
         setLayerBlocked: setLayerBlocked,
+        setLayerLabel: setLayerLabel,
         setLayerOpacity: setLayerOpacity,
         setLayerMask: setLayerMask,
         setLayerVisibility: setLayerVisibility,

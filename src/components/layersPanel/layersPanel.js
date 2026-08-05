@@ -91,6 +91,7 @@
         onFolderExpandedChange: null,
         onSelectionChange: null,
         onLayerBlockedChange: null,
+        onLayerLabelChange: null,
         onLayerMaskChange: null,
         onLayerMaskLinkChange: null,
         onLayerVisibilityChange: null,
@@ -424,6 +425,7 @@
                 setActivePreview,
                 toggleLayerVisibility,
                 toggleLayerMaskLink,
+                updateLayerLabel,
                 level
             );
 
@@ -443,6 +445,7 @@
                 setActiveNode,
                 toggleLayerVisibility,
                 toggleFolderExpanded,
+                updateLayerLabel,
                 level
             );
 
@@ -634,6 +637,23 @@
 
             if (typeof config.onLayerVisibilityChange === "function") {
                 config.onLayerVisibilityChange(layer, visible, component);
+            }
+
+            renderLayers();
+            return true;
+        }
+
+        function updateLayerLabel(layerId, newLabel) {
+            var layer = getLayerById(config.layers, layerId);
+
+            if (!layer) {
+                return false;
+            }
+
+            layer.label = newLabel;
+
+            if (typeof config.onLayerLabelChange === "function") {
+                config.onLayerLabelChange(layer, newLabel, component);
             }
 
             renderLayers();
@@ -1253,14 +1273,14 @@
     // Returns the inner row <div> only - the caller (createPaintNode) wraps it
     // in the <li role="treeitem"> that carries tree/ARIA state, per the
     // derived-DOM contract.
-    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle, onMaskLinkToggle, level) {
+    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle, onMaskLinkToggle, onLabelChange, level) {
         var item = document.createElement("div");
         var visibility = document.createElement("button");
         var previews = document.createElement("span");
         var thumbnail = document.createElement("span");
         var maskConnector;
         var maskThumbnail;
-        var label = document.createElement("span");
+        var labelContainer = document.createElement("div");
         var lock = document.createElement("span");
 
         item.className = "layers-panel-row";
@@ -1345,10 +1365,25 @@
             previews.appendChild(maskThumbnail);
         }
 
-        label.className = "layers-panel-label";
-        label.textContent = layer.label || "Layer";
-        if (layer.background) {
-            label.className += " layers-panel-label-background";
+        labelContainer.className = "layers-panel-label-container";
+        if (global.EditableLabel && typeof onLabelChange === "function") {
+            new global.EditableLabel(labelContainer, {
+                value: layer.label || "Layer",
+                allowEmpty: false,
+                minCharacters: 1,
+                maxCharacters: 100,
+                onSuccess: function(newLabel) {
+                    onLabelChange(layer.id, newLabel);
+                }
+            });
+        } else {
+            var label = document.createElement("span");
+            label.className = "layers-panel-label";
+            label.textContent = layer.label || "Layer";
+            if (layer.background) {
+                label.className += " layers-panel-label-background";
+            }
+            labelContainer.appendChild(label);
         }
 
         lock.className = "layers-panel-lock";
@@ -1359,7 +1394,7 @@
 
         item.appendChild(visibility);
         item.appendChild(previews);
-        item.appendChild(label);
+        item.appendChild(labelContainer);
         item.appendChild(lock);
         return item;
     }
@@ -1370,11 +1405,11 @@
     // untouched. Visibility and lock reuse the same classes/icons as paint
     // rows so their look and the shared .layers-panel-row selection/active
     // styling stay consistent.
-    function createFolderRow(layer, onSelect, onVisibilityToggle, onToggleExpanded, level) {
+    function createFolderRow(layer, onSelect, onVisibilityToggle, onToggleExpanded, onLabelChange, level) {
         var row = document.createElement("div");
         var disclosure = document.createElement("button");
         var folderIcon = document.createElement("span");
-        var label = document.createElement("span");
+        var labelContainer = document.createElement("div");
         var visibility = document.createElement("button");
         var lock = document.createElement("span");
         var expanded = layer.expanded !== false;
@@ -1402,8 +1437,23 @@
         folderIcon.className = "layers-panel-folder-icon";
         folderIcon.setAttribute("aria-hidden", "true");
 
-        label.className = "layers-panel-label";
-        label.textContent = layer.label || "Group";
+        labelContainer.className = "layers-panel-label-container";
+        if (global.EditableLabel && typeof onLabelChange === "function") {
+            new global.EditableLabel(labelContainer, {
+                value: layer.label || "Group",
+                allowEmpty: false,
+                minCharacters: 1,
+                maxCharacters: 100,
+                onSuccess: function(newLabel) {
+                    onLabelChange(layer.id, newLabel);
+                }
+            });
+        } else {
+            var label = document.createElement("span");
+            label.className = "layers-panel-label";
+            label.textContent = layer.label || "Group";
+            labelContainer.appendChild(label);
+        }
 
         visibility.type = "button";
         visibility.className = "layers-panel-visibility";
@@ -1425,7 +1475,7 @@
         row.appendChild(visibility);
         row.appendChild(disclosure);
         row.appendChild(folderIcon);
-        row.appendChild(label);
+        row.appendChild(labelContainer);
         row.appendChild(lock);
         return row;
     }

@@ -1309,6 +1309,13 @@
 
                 return false;
             },
+            setLayerLabel: function(layerId, label) {
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setLayerLabel) {
+                    return global.PaintBoardLayersManager.setLayerLabel(board, layerId, label);
+                }
+
+                return false;
+            },
             setLayerOpacity: function(layerId, opacity) {
                 if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setLayerOpacity) {
                     return global.PaintBoardLayersManager.setLayerOpacity(board, layerId, opacity);

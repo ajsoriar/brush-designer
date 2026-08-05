@@ -2180,6 +2180,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                     activePaintBoard.setLayerBlocked(layer.id, blocked);
                 }
             },
+            onLayerLabelChange: function(layer, label) {
+                if (activePaintBoard && activePaintBoard.setLayerLabel && layer) {
+                    activePaintBoard.setLayerLabel(layer.id, label);
+                }
+            },
             onLayerMaskChange: function(layer, mask) {
                 if (activePaintBoard && activePaintBoard.setLayerMask && layer) {
                     activePaintBoard.setLayerMask(layer.id, mask);

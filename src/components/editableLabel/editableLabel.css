@@ -1,3 +1,7 @@
+.editable-label-container {
+  display: inline-block;
+}
+
 .editable-label {
   display: inline-block;
   min-width: 120px;

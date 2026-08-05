@@ -217,3 +217,7 @@ class EditableLabel {
     this.container.replaceChildren();
   }
 }
+
+if (typeof window !== 'undefined') {
+  window.EditableLabel = EditableLabel;
+}
