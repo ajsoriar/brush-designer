@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+
+    <head>
+        <meta charset="utf-8" />
+        <title>EditableLabel Demo</title>
+        <link rel="stylesheet" href="../src/components/editableLabel/editableLabel.css">
+        <style>
+            html,
+            body {
+                height: 100%;
+                margin: 0;
+                padding: 20px;
+                display: flex;
+                flex-direction: column;
+                font-family: Arial, sans-serif;
+                background: #2f2f2f;
+                color: #fff;
+            }
+
+            h1 {
+                margin: 0 0 20px 0;
+                font-size: 18px;
+            }
+
+            .demo-item {
+                margin-bottom: 30px;
+            }
+
+            .demo-label {
+                display: block;
+                font-size: 12px;
+                color: #aaa;
+                margin-bottom: 8px;
+            }
+
+            .editable-label {
+                color: #fff;
+            }
+
+            .editable-label__input {
+                background: #3f3f3f;
+                color: #fff;
+                border: 1px solid #666;
+                border-radius: 4px;
+            }
+
+            .editable-label__error {
+                color: #ff6b6b;
+            }
+        </style>
+    </head>
+
+    <body>
+        <h1>EditableLabel Component</h1>
+
+        <div class="demo-item">
+            <span class="demo-label">12px - Layer name:</span>
+            <div id="layer-name" style="font-size: 12px;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">12px - Brush name:</span>
+            <div id="brush-name" style="font-size: 12px;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">9px - Small text (allows empty):</span>
+            <div id="small-text" style="font-size: 9px; opacity: 0.9;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">11px - Compact (bold, strict):</span>
+            <div id="compact-text" style="font-size: 11px; font-weight: 600; padding: 2px 4px;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">14px - Medium (with background):</span>
+            <div id="medium-text" style="font-size: 14px; padding: 8px 12px; background: rgba(100, 100, 100, 0.3); border-radius: 2px;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">16px - Large title (custom validation):</span>
+            <div id="large-text" style="font-size: 16px; font-weight: bold; padding: 10px 14px;"></div>
+        </div>
+
+        <div class="demo-item">
+            <span class="demo-label">13px - Bold variant (no trim):</span>
+            <div id="bold-text" style="font-size: 13px; font-weight: 700; letter-spacing: 0.5px;"></div>
+        </div>
+
+        <script src="../src/components/editableLabel.js"></script>
+        <script>
+            const onSuccess = (newName, oldName, context) => {
+                console.log(`${context}: "${oldName}" → "${newName}"`);
+            };
+
+            new EditableLabel("#layer-name", {
+                value: "Layer 2",
+                allowEmpty: false,
+                minCharacters: 1,
+                maxCharacters: 60,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Layer name")
+            });
+
+            new EditableLabel("#brush-name", {
+                value: "Default Brush",
+                allowEmpty: false,
+                minCharacters: 2,
+                maxCharacters: 50,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Brush name")
+            });
+
+            new EditableLabel("#small-text", {
+                value: "Small label here",
+                allowEmpty: true,
+                minCharacters: 0,
+                maxCharacters: 100,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Small text")
+            });
+
+            new EditableLabel("#compact-text", {
+                value: "COMPACT",
+                allowEmpty: false,
+                minCharacters: 3,
+                maxCharacters: 20,
+                trimValue: true,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Compact text")
+            });
+
+            new EditableLabel("#medium-text", {
+                value: "Medium Size Label",
+                allowEmpty: false,
+                minCharacters: 2,
+                maxCharacters: 40,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Medium text")
+            });
+
+            new EditableLabel("#large-text", {
+                value: "LARGE TITLE",
+                allowEmpty: false,
+                minCharacters: 1,
+                maxCharacters: 30,
+                validate(value) {
+                    if (!value.trim()) {
+                        return "Title cannot be empty.";
+                    }
+                    if (value.length > 30) {
+                        return "Title is too long.";
+                    }
+                    return true;
+                },
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Large title")
+            });
+
+            new EditableLabel("#bold-text", {
+                value: "Bold Text",
+                allowEmpty: false,
+                minCharacters: 1,
+                maxCharacters: 50,
+                trimValue: false,
+                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Bold text")
+            });
+        </script>
+    </body>
+
+</html>
