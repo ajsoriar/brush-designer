@@ -372,17 +372,19 @@
         function renderLayers() {
             visibleNodeOrder = [];
             list.innerHTML = "";
-            renderLevel(list, null, 1);
+            renderLevel(list, null, 1, false);
             syncActiveLayer();
             syncActivePreview();
             syncThumbnailSizes();
         }
 
-        function renderLevel(containerElement, parentId, level) {
+        function renderLevel(containerElement, parentId, level, ancestorHidden) {
+            var isAncestorHidden = ancestorHidden === true;
+
             getChildNodes(config.layers, parentId).forEach(function(layer) {
                 var node = isFolderNode(layer) ?
-                    createFolderNode(layer, level) :
-                    createPaintNode(layer, level);
+                    createFolderNode(layer, level, isAncestorHidden) :
+                    createPaintNode(layer, level, isAncestorHidden);
                 var childList;
 
                 containerElement.appendChild(node);
@@ -397,16 +399,24 @@
                     childList.setAttribute("data-id", (layer.id || "") + "-children");
                     childList.setAttribute("data-parent-id", layer.id);
                     node.appendChild(childList);
-                    renderLevel(childList, layer.id, level + 1);
+                    renderLevel(childList, layer.id, level + 1, isAncestorHidden || layer.visible === false);
                 }
             });
+        }
+
+        // Only the visibility button is dimmed when parent folder is hidden.
+        function applyAncestorHiddenDimming(row, ancestorHidden) {
+            var visButton = row.querySelector(".layers-panel-visibility");
+            if (visButton) {
+                visButton.style.opacity = ancestorHidden ? "0.3" : "1";
+            }
         }
 
         // Wraps the existing paint row (unchanged look/behavior) in the
         // tree-item <li> that carries ARIA/tree state, per the derived-DOM
         // contract: row styling stays on the inner <div>, never the <li>, so
         // a folder's nested child list never inherits row grid/selection.
-        function createPaintNode(layer, level) {
+        function createPaintNode(layer, level, ancestorHidden) {
             var node = document.createElement("li");
             var row = createLayerRow(
                 layer,
@@ -421,11 +431,12 @@
             node.setAttribute("data-layer-id", layer.id || "");
             node.setAttribute("data-layer-type", "paint");
             configureTreeItem(node, layer, level);
+            applyAncestorHiddenDimming(row, ancestorHidden);
             node.appendChild(row);
             return node;
         }
 
-        function createFolderNode(layer, level) {
+        function createFolderNode(layer, level, ancestorHidden) {
             var node = document.createElement("li");
             var row = createFolderRow(
                 layer,
@@ -440,6 +451,7 @@
             node.setAttribute("data-layer-type", "folder");
             node.setAttribute("aria-expanded", layer.expanded !== false ? "true" : "false");
             configureTreeItem(node, layer, level);
+            applyAncestorHiddenDimming(row, ancestorHidden);
             node.appendChild(row);
             return node;
         }
