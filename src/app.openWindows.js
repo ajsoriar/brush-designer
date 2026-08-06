@@ -27,6 +27,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     var appImagesPicker = null;
     var appImagesPickerMenu = null;
     var appHarmonograph = null;
+    var harmonographBrushCanvas = null;
     var appSvgExporter = null;
     var appBrightnessContrast = null;
     var appGlobalGoalsPicker = null;
@@ -1425,14 +1426,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             width: pickerWidth,
             height: pickerHeight,
             activeColor: openingColor,
-            onAccept: function(color) {
+            onApply: function(color) {
                 applyBigColorPickerColor(color);
                 if (appBigColorPickerWindow) {
                     appBigColorPickerWindow.close();
                 }
-            },
-            onApply: function(color) {
-                applyBigColorPickerColor(color);
             },
             onCancel: function() {
                 if (appBigColorPickerWindow) {
@@ -3717,6 +3715,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             contentId: "harmonograph-window-content",
             beforeClose: function() {
                 if (appHarmonograph) {
+                    harmonographBrushCanvas = appHarmonograph.getDrawingCanvas();
                     appHarmonograph.destroy();
                     appHarmonograph = null;
                 }
@@ -3735,6 +3734,18 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
         harmonographWindow.scaleToContent(harmonographWidth, harmonographHeight);
         return appHarmonograph;
+    }
+
+    function getHarmonographApi() {
+        return appHarmonograph;
+    }
+
+    function getHarmonographBrushCanvas() {
+        if (appHarmonograph && typeof appHarmonograph.getDrawingCanvas === "function") {
+            return appHarmonograph.getDrawingCanvas();
+        }
+
+        return harmonographBrushCanvas;
     }
 
     function renderLayersPanelToolsRow(toolsRowElement, layersPanel) {
@@ -4530,6 +4541,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openEmojiPickerWindow: openEmojiPickerWindow,
         openImagesPickerWindow: openImagesPickerWindow,
         openHarmonographWindow: openHarmonographWindow,
+        getHarmonographApi: getHarmonographApi,
+        getHarmonographBrushCanvas: getHarmonographBrushCanvas,
         openTheGlobalGoalsPickerWindow: openTheGlobalGoalsPickerWindow,
         openTransparentFrameExampleWindow: openTransparentFrameExampleWindow,
         openStarGeneratorWindow: openStarGeneratorWindow,

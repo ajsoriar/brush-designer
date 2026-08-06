@@ -10306,12 +10306,16 @@
             return harmonograph.getDrawingCanvas();
         }
 
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getHarmonographBrushCanvas === "function") {
+            return global.AppOpenWindows.getHarmonographBrushCanvas();
+        }
+
         return null;
     }
 
     function getCurrentHarmonograph() {
-        if (global.AppOpenWindows && typeof global.AppOpenWindows.openHarmonographWindow === "function") {
-            return global.AppOpenWindows.openHarmonographWindow();
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getHarmonographApi === "function") {
+            return global.AppOpenWindows.getHarmonographApi();
         }
 
         return null;
