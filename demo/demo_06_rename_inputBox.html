@@ -1,167 +1,593 @@
 <!DOCTYPE html>
 <html lang="en">
 
-    <head>
-        <meta charset="utf-8" />
-        <title>EditableLabel Demo</title>
-        <link rel="stylesheet" href="../src/components/editableLabel/editableLabel.css">
-        <style>
-            html,
-            body {
-                height: 100%;
-                margin: 0;
-                padding: 20px;
-                display: flex;
-                flex-direction: column;
-                font-family: Arial, sans-serif;
-                background: #2f2f2f;
-                color: #fff;
+<head>
+    <meta charset="utf-8" />
+    <title>EditableLabel Demo</title>
+    <link rel="stylesheet" href="../src/components/editableLabel/editableLabel.css">
+    <style>
+        body {
+            background-color: #444;
+            color: #f3f3f3;
+            font-family: Arial, sans-serif;
+            margin: 30px;
+        }
+
+        h1 {
+            font-size: 32px;
+            margin: 0 0 8px;
+        }
+
+        p.intro {
+            max-width: 720px;
+            color: #cfcfcf;
+            margin: 0 0 30px;
+        }
+
+        table.demo-table {
+            border-collapse: collapse;
+            width: 100%;
+            table-layout: fixed;
+        }
+
+        table.demo-table th {
+            text-align: left;
+            padding: 8px 12px;
+            border-bottom: 2px solid #666;
+            color: #ffffff;
+        }
+
+        table.demo-table th:first-child {
+            width: 55%;
+        }
+
+        table.demo-table td {
+            vertical-align: top;
+            padding: 16px 12px;
+            border-bottom: 1px solid #5a5a5a;
+        }
+
+        .demo-code-cell h3 {
+            margin: 0 0 10px;
+            color: #ffffff;
+        }
+
+        .demo-code-cell pre {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            border: 1px solid #666;
+            border-radius: 4px;
+            font-size: 9px;
+            line-height: 1.5;
+            margin: 0 0 10px;
+            overflow-x: auto;
+            padding: 10px 12px;
+        }
+
+        .demo-target-cell {
+            background: #333;
+        }
+
+        .demo-hint {
+            color: #aaa;
+            font-size: 12px;
+            margin: 0 0 10px;
+        }
+
+        .demo-log {
+            color: #cfcfcf;
+            font-size: 12px;
+            margin-top: 10px;
+            min-height: 16px;
+        }
+
+        /* The component only ships structure + variant styles; these are
+           demo-only colors so the labels are readable on the dark page. */
+        .demo-target-cell .editable-label {
+            color: #fff;
+        }
+
+        .demo-target-cell .editable-label__input {
+            background: #3f3f3f;
+            color: #fff;
+        }
+
+        .demo-target-cell .editable-label__error {
+            color: #ff6b6b;
+        }
+
+        /* Light surface, to show the minimal variant in a formal UI. */
+        .demo-light {
+            background: #ececec;
+            color: #111111;
+            padding: 10px 12px;
+        }
+
+        .demo-light .editable-label {
+            color: #111111;
+        }
+
+        .demo-light .editable-label__input {
+            background: #ffffff;
+            color: #111111;
+        }
+
+        /* Narrow container used to show how autoSize keeps a tight layout. */
+        .fake-panel {
+            background: #d5d5d5;
+            color: #111111;
+            width: 260px;
+        }
+
+        .fake-panel-row {
+            align-items: center;
+            background: #087ccf;
+            border-bottom: 1px solid #8f8f8f;
+            color: #ffffff;
+            display: grid;
+            font-size: 11px;
+            gap: 10px;
+            grid-template-columns: 28px auto minmax(40px, 1fr) 24px;
+            padding: 4px 8px 4px 4px;
+        }
+
+        .fake-panel-row .editable-label {
+            color: #ffffff;
+        }
+
+        .fake-panel-row .editable-label__input {
+            background: #ffffff;
+            color: #111111;
+        }
+
+        .fake-panel-eye,
+        .fake-panel-lock {
+            background: rgba(255, 255, 255, 0.35);
+            height: 16px;
+            width: 16px;
+        }
+
+        .fake-panel-thumb {
+            background: #ffffff;
+            border: 2px solid #333333;
+            height: 28px;
+            width: 40px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>EditableLabel Component</h1>
+    <p class="intro">
+        The <code>EditableLabel</code> component (<code>src/components/editableLabel</code>) turns any
+        container into an inline-renameable label: double-click (or Enter / F2 when focused) to edit,
+        Enter to confirm, Escape to cancel. Validation is configurable per instance
+        (<code>allowEmpty</code>, <code>minCharacters</code>, <code>maxCharacters</code>,
+        <code>trimValue</code>) or fully replaced with a custom <code>validate</code> callback.
+        By default the label and the input reserve a minimum width; pass
+        <code>autoSize: true</code> (alias <code>adjustToText: true</code>) to make both shrink to the
+        width of their text, which is what tight layouts such as the Layers panel need.
+        The look is a separate style sheet per variant: <code>styleVariant: "default"</code>
+        (<code>styles_default.css</code>, used when the option is omitted) or
+        <code>styleVariant: "minimal"</code> (<code>styles_minimal.css</code>: square corners, tight
+        padding, no decoration). <code>editableLabel.css</code> only carries the structure and imports
+        both. Confirmed renames are logged in the console and next to each target.
+    </p>
+
+    <table class="demo-table">
+        <thead>
+            <tr>
+                <th>Code</th>
+                <th>Render target</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 1 &mdash; Default style, default width (12px)</h3>
+                    <pre><code>new EditableLabel("#layer-name", {
+    value: "Layer 2",
+    allowEmpty: false,
+    minCharacters: 1,
+    maxCharacters: 60,
+    onSuccess: (newName, oldName) =&gt; log("layer-name", newName, oldName)
+});
+
+// No styleVariant and no autoSize: the "default" variant
+// applies, with its 120px minimum width.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">12px &mdash; Layer name:</p>
+                    <div id="layer-name" style="font-size: 12px;"></div>
+                    <div class="demo-log" data-log="layer-name"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 2 &mdash; autoSize: fits the text</h3>
+                    <pre><code>new EditableLabel("#layer-name-auto", {
+    value: "Layer 2",
+    allowEmpty: false,
+    minCharacters: 1,
+    maxCharacters: 60,
+    autoSize: true,
+    onSuccess: (newName, oldName) =&gt; log("layer-name-auto", newName, oldName)
+});
+
+// autoSize (alias: adjustToText) drops the minimum width of
+// the variant and measures the text instead. While editing,
+// the input keeps growing/shrinking as you type, never below
+// autoSizeMinWidth (24px by default).</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">12px &mdash; Layer name (autoSize):</p>
+                    <div id="layer-name-auto" style="font-size: 12px;"></div>
+                    <div class="demo-log" data-log="layer-name-auto"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 3 &mdash; styleVariant: "minimal"</h3>
+                    <pre><code>new EditableLabel("#variant-default", {
+    value: "Default variant",
+    maxCharacters: 40
+});
+
+new EditableLabel("#variant-minimal", {
+    value: "Minimal variant",
+    maxCharacters: 40,
+    styleVariant: "minimal"
+});
+
+// "default"  → styles_default.css: 8px padding, 4px radius,
+//               120px minimum width.
+// "minimal"  → styles_minimal.css: 2px padding, square
+//               corners, 60px minimum width, a hairline
+//               border on hover/focus.
+// Both style sheets are imported by editableLabel.css, so
+// the variant is chosen per instance, not per page.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <div class="demo-light">
+                        <p class="demo-hint" style="color: #555;">default:</p>
+                        <div id="variant-default" style="font-size: 13px;"></div>
+                        <p class="demo-hint" style="color: #555; margin-top: 12px;">minimal:</p>
+                        <div id="variant-minimal" style="font-size: 13px;"></div>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 4 &mdash; Layers panel row: default vs autoSize vs minimal</h3>
+                    <pre><code>// Same row markup, same 260px wide panel.
+new EditableLabel("#panel-row-default", {
+    value: "Background",
+    maxCharacters: 100
+});
+
+new EditableLabel("#panel-row-auto", {
+    value: "Background",
+    maxCharacters: 100,
+    autoSize: true
+});
+
+new EditableLabel("#panel-row-minimal", {
+    value: "Background",
+    maxCharacters: 100,
+    autoSize: true,
+    styleVariant: "minimal"
+});
+
+// Without autoSize the 120px minimum width inflates the
+// label column and pushes the lock icon out of the row.
+// With autoSize the label only takes the space its text
+// needs, and long names are truncated with an ellipsis
+// instead of breaking the row. The minimal variant also
+// drops the 8px side padding, so the name sits tight
+// against the row grid &mdash; this is what the real Layers
+// panel needs.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">Default (breaks the row):</p>
+                    <div class="fake-panel">
+                        <div class="fake-panel-row">
+                            <span class="fake-panel-eye"></span>
+                            <span class="fake-panel-thumb"></span>
+                            <div id="panel-row-default"></div>
+                            <span class="fake-panel-lock"></span>
+                        </div>
+                    </div>
+                    <p class="demo-hint" style="margin-top: 12px;">autoSize: true</p>
+                    <div class="fake-panel">
+                        <div class="fake-panel-row">
+                            <span class="fake-panel-eye"></span>
+                            <span class="fake-panel-thumb"></span>
+                            <div id="panel-row-auto"></div>
+                            <span class="fake-panel-lock"></span>
+                        </div>
+                    </div>
+                    <p class="demo-hint" style="margin-top: 12px;">autoSize + minimal</p>
+                    <div class="fake-panel">
+                        <div class="fake-panel-row">
+                            <span class="fake-panel-eye"></span>
+                            <span class="fake-panel-thumb"></span>
+                            <div id="panel-row-minimal"></div>
+                            <span class="fake-panel-lock"></span>
+                        </div>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 5 &mdash; Minimal + validation error (minimum 2 characters)</h3>
+                    <pre><code>new EditableLabel("#brush-name", {
+    value: "Default Brush",
+    allowEmpty: false,
+    minCharacters: 2,
+    maxCharacters: 50,
+    autoSize: true,
+    styleVariant: "minimal",
+    onSuccess: (newName, oldName) =&gt; log("brush-name", newName, oldName)
+});
+
+// Try confirming a single character to see the built-in
+// validation message rendered with the minimal error style
+// (11px, tighter spacing).</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <div class="demo-light">
+                        <p class="demo-hint" style="color: #555;">12px &mdash; Brush name:</p>
+                        <div id="brush-name" style="font-size: 12px;"></div>
+                    </div>
+                    <div class="demo-log" data-log="brush-name"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 6 &mdash; Empty value allowed (9px)</h3>
+                    <pre><code>new EditableLabel("#small-text", {
+    value: "Small label here",
+    allowEmpty: true,
+    minCharacters: 0,
+    maxCharacters: 100,
+    autoSize: true,
+    onSuccess: (newName, oldName) =&gt; log("small-text", newName, oldName)
+});
+
+// allowEmpty + minCharacters: 0 accepts an empty name.
+// With autoSize the input shrinks to autoSizeMinWidth
+// so it stays clickable when empty.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">9px &mdash; Small text (allows empty):</p>
+                    <div id="small-text" style="font-size: 9px; opacity: 0.9;"></div>
+                    <div class="demo-log" data-log="small-text"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 7 &mdash; Compact, bold and strict (11px, minimal)</h3>
+                    <pre><code>new EditableLabel("#compact-text", {
+    value: "COMPACT",
+    allowEmpty: false,
+    minCharacters: 3,
+    maxCharacters: 20,
+    trimValue: true,
+    autoSize: true,
+    styleVariant: "minimal",
+    onSuccess: (newName, oldName) =&gt; log("compact-text", newName, oldName)
+});
+
+// The measured width follows the inherited font, so bold
+// and small sizes are sized correctly whatever the variant.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">11px &mdash; Compact (bold, strict):</p>
+                    <div id="compact-text" style="font-size: 11px; font-weight: 600; padding: 2px 4px;"></div>
+                    <div class="demo-log" data-log="compact-text"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 8 &mdash; Medium size with background (14px)</h3>
+                    <pre><code>new EditableLabel("#medium-text", {
+    value: "Medium Size Label",
+    allowEmpty: false,
+    minCharacters: 2,
+    maxCharacters: 40,
+    onSuccess: (newName, oldName) =&gt; log("medium-text", newName, oldName)
+});</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">14px &mdash; Medium (with background):</p>
+                    <div id="medium-text"
+                        style="font-size: 14px; padding: 8px 12px; background: rgba(100, 100, 100, 0.3); border-radius: 2px;">
+                    </div>
+                    <div class="demo-log" data-log="medium-text"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 9 &mdash; Custom validation (16px title)</h3>
+                    <pre><code>new EditableLabel("#large-text", {
+    value: "LARGE TITLE",
+    allowEmpty: false,
+    minCharacters: 1,
+    maxCharacters: 30,
+    autoSize: true,
+    validate(value) {
+        if (!value.trim()) {
+            return "Title cannot be empty.";
+        }
+        if (value.length &gt; 30) {
+            return "Title is too long.";
+        }
+        return true;
+    },
+    onSuccess: (newName, oldName) =&gt; log("large-text", newName, oldName)
+});
+
+// A custom validate() replaces the built-in rules entirely.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">16px &mdash; Large title (custom validation):</p>
+                    <div id="large-text" style="font-size: 16px; font-weight: bold; padding: 10px 14px;"></div>
+                    <div class="demo-log" data-log="large-text"></div>
+                </td>
+            </tr>
+            <tr>
+                <td class="demo-code-cell">
+                    <h3>Example 10 &mdash; Whitespace kept (trimValue: false, minimal)</h3>
+                    <pre><code>new EditableLabel("#bold-text", {
+    value: "Bold Text",
+    allowEmpty: false,
+    minCharacters: 1,
+    maxCharacters: 50,
+    trimValue: false,
+    autoSize: true,
+    styleVariant: "minimal",
+    onSuccess: (newName, oldName) =&gt; log("bold-text", newName, oldName)
+});
+
+// trimValue: false stores leading/trailing spaces as typed;
+// letter-spacing is included in the auto size measurement.</code></pre>
+                </td>
+                <td class="demo-target-cell">
+                    <p class="demo-hint">13px &mdash; Bold variant (no trim):</p>
+                    <div id="bold-text" style="font-size: 13px; font-weight: 700; letter-spacing: 0.5px;"></div>
+                    <div class="demo-log" data-log="bold-text"></div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+
+    <script src="../src/components/editableLabel/editableLabel.js"></script>
+    <script>
+        function log(key, newName, oldName) {
+            var target = document.querySelector('[data-log="' + key + '"]');
+            var message = '"' + oldName + '" → "' + newName + '"';
+
+            console.log(key + ": " + message);
+
+            if (target) {
+                target.textContent = message;
             }
+        }
 
-            h1 {
-                margin: 0 0 20px 0;
-                font-size: 18px;
-            }
+        new EditableLabel("#layer-name", {
+            value: "Layer 2",
+            allowEmpty: false,
+            minCharacters: 1,
+            maxCharacters: 60,
+            onSuccess: (newName, oldName) => log("layer-name", newName, oldName)
+        });
 
-            .demo-item {
-                margin-bottom: 30px;
-            }
+        new EditableLabel("#layer-name-auto", {
+            value: "Layer 2",
+            allowEmpty: false,
+            minCharacters: 1,
+            maxCharacters: 60,
+            autoSize: true,
+            onSuccess: (newName, oldName) => log("layer-name-auto", newName, oldName)
+        });
 
-            .demo-label {
-                display: block;
-                font-size: 12px;
-                color: #aaa;
-                margin-bottom: 8px;
-            }
+        new EditableLabel("#variant-default", {
+            value: "Default variant",
+            maxCharacters: 40
+        });
 
-            .editable-label {
-                color: #fff;
-            }
+        new EditableLabel("#variant-minimal", {
+            value: "Minimal variant",
+            maxCharacters: 40,
+            styleVariant: "minimal"
+        });
 
-            .editable-label__input {
-                background: #3f3f3f;
-                color: #fff;
-                border: 1px solid #666;
-                border-radius: 4px;
-            }
+        new EditableLabel("#panel-row-default", {
+            value: "Background",
+            maxCharacters: 100
+        });
 
-            .editable-label__error {
-                color: #ff6b6b;
-            }
-        </style>
-    </head>
+        new EditableLabel("#panel-row-auto", {
+            value: "Background",
+            maxCharacters: 100,
+            autoSize: true
+        });
 
-    <body>
-        <h1>EditableLabel Component</h1>
+        new EditableLabel("#panel-row-minimal", {
+            value: "Background",
+            maxCharacters: 100,
+            autoSize: true,
+            styleVariant: "minimal"
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">12px - Layer name:</span>
-            <div id="layer-name" style="font-size: 12px;"></div>
-        </div>
+        new EditableLabel("#brush-name", {
+            value: "Default Brush",
+            allowEmpty: false,
+            minCharacters: 2,
+            maxCharacters: 50,
+            autoSize: true,
+            styleVariant: "minimal",
+            onSuccess: (newName, oldName) => log("brush-name", newName, oldName)
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">12px - Brush name:</span>
-            <div id="brush-name" style="font-size: 12px;"></div>
-        </div>
+        new EditableLabel("#small-text", {
+            value: "Small label here",
+            allowEmpty: true,
+            minCharacters: 0,
+            maxCharacters: 100,
+            autoSize: true,
+            onSuccess: (newName, oldName) => log("small-text", newName, oldName)
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">9px - Small text (allows empty):</span>
-            <div id="small-text" style="font-size: 9px; opacity: 0.9;"></div>
-        </div>
+        new EditableLabel("#compact-text", {
+            value: "COMPACT",
+            allowEmpty: false,
+            minCharacters: 3,
+            maxCharacters: 20,
+            trimValue: true,
+            autoSize: true,
+            styleVariant: "minimal",
+            onSuccess: (newName, oldName) => log("compact-text", newName, oldName)
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">11px - Compact (bold, strict):</span>
-            <div id="compact-text" style="font-size: 11px; font-weight: 600; padding: 2px 4px;"></div>
-        </div>
+        new EditableLabel("#medium-text", {
+            value: "Medium Size Label",
+            allowEmpty: false,
+            minCharacters: 2,
+            maxCharacters: 40,
+            onSuccess: (newName, oldName) => log("medium-text", newName, oldName)
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">14px - Medium (with background):</span>
-            <div id="medium-text" style="font-size: 14px; padding: 8px 12px; background: rgba(100, 100, 100, 0.3); border-radius: 2px;"></div>
-        </div>
+        new EditableLabel("#large-text", {
+            value: "LARGE TITLE",
+            allowEmpty: false,
+            minCharacters: 1,
+            maxCharacters: 30,
+            autoSize: true,
+            validate(value) {
+                if (!value.trim()) {
+                    return "Title cannot be empty.";
+                }
+                if (value.length > 30) {
+                    return "Title is too long.";
+                }
+                return true;
+            },
+            onSuccess: (newName, oldName) => log("large-text", newName, oldName)
+        });
 
-        <div class="demo-item">
-            <span class="demo-label">16px - Large title (custom validation):</span>
-            <div id="large-text" style="font-size: 16px; font-weight: bold; padding: 10px 14px;"></div>
-        </div>
-
-        <div class="demo-item">
-            <span class="demo-label">13px - Bold variant (no trim):</span>
-            <div id="bold-text" style="font-size: 13px; font-weight: 700; letter-spacing: 0.5px;"></div>
-        </div>
-
-        <script src="../src/components/editableLabel.js"></script>
-        <script>
-            const onSuccess = (newName, oldName, context) => {
-                console.log(`${context}: "${oldName}" → "${newName}"`);
-            };
-
-            new EditableLabel("#layer-name", {
-                value: "Layer 2",
-                allowEmpty: false,
-                minCharacters: 1,
-                maxCharacters: 60,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Layer name")
-            });
-
-            new EditableLabel("#brush-name", {
-                value: "Default Brush",
-                allowEmpty: false,
-                minCharacters: 2,
-                maxCharacters: 50,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Brush name")
-            });
-
-            new EditableLabel("#small-text", {
-                value: "Small label here",
-                allowEmpty: true,
-                minCharacters: 0,
-                maxCharacters: 100,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Small text")
-            });
-
-            new EditableLabel("#compact-text", {
-                value: "COMPACT",
-                allowEmpty: false,
-                minCharacters: 3,
-                maxCharacters: 20,
-                trimValue: true,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Compact text")
-            });
-
-            new EditableLabel("#medium-text", {
-                value: "Medium Size Label",
-                allowEmpty: false,
-                minCharacters: 2,
-                maxCharacters: 40,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Medium text")
-            });
-
-            new EditableLabel("#large-text", {
-                value: "LARGE TITLE",
-                allowEmpty: false,
-                minCharacters: 1,
-                maxCharacters: 30,
-                validate(value) {
-                    if (!value.trim()) {
-                        return "Title cannot be empty.";
-                    }
-                    if (value.length > 30) {
-                        return "Title is too long.";
-                    }
-                    return true;
-                },
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Large title")
-            });
-
-            new EditableLabel("#bold-text", {
-                value: "Bold Text",
-                allowEmpty: false,
-                minCharacters: 1,
-                maxCharacters: 50,
-                trimValue: false,
-                onSuccess: (newName, oldName) => onSuccess(newName, oldName, "Bold text")
-            });
-        </script>
-    </body>
+        new EditableLabel("#bold-text", {
+            value: "Bold Text",
+            allowEmpty: false,
+            minCharacters: 1,
+            maxCharacters: 50,
+            trimValue: false,
+            autoSize: true,
+            styleVariant: "minimal",
+            onSuccess: (newName, oldName) => log("bold-text", newName, oldName)
+        });
+    </script>
+</body>
 
 </html>

@@ -160,7 +160,16 @@
     font-weight: 400;
 }
 
+.layers-panel-label-container {
+    font-size: 11px;
+    font-weight: 400;
+}
+
 .layers-panel-row-selected .layers-panel-label {
+    font-weight: 700;
+}
+
+.layers-panel-row-selected .layers-panel-label-container {
     font-weight: 700;
 }
 

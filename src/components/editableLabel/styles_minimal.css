@@ -1,0 +1,47 @@
+/*
+ * "minimal" variant: square corners, tight padding, no decoration.
+ * For dense/formal UIs such as panel rows and property lists.
+ *
+ *   new EditableLabel(target, { styleVariant: "minimal" });
+ */
+
+.editable-label--minimal {
+  min-width: 60px;
+  padding: 0 2px;
+  border: 1px solid transparent;
+  border-radius: 0;
+}
+
+.editable-label--minimal:hover {
+  border-color: rgba(128, 128, 128, 0.6);
+}
+
+.editable-label--minimal:focus {
+  border-color: transparent;
+}
+
+.editable-label__input--minimal {
+  min-width: 60px;
+  padding: 0 2px;
+  border: 1px solid #767676;
+  border-radius: 0;
+}
+
+.editable-label__input--minimal:focus {
+  outline: none;
+  border-color: black;
+  background-color: #fff;
+  padding: 1px 1px;
+  color: black;
+}
+
+.editable-label__error--minimal {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #8b1a1a;
+}
+
+.editable-label__error--minimal:not(:empty) {
+  min-height: 14px;
+}

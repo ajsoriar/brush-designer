@@ -476,6 +476,10 @@
             var currentIndex = visibleNodeOrder.indexOf(layer.id);
             var parentId;
 
+            if (event.target && event.target.tagName === "INPUT") {
+                return;
+            }
+
             switch (event.key) {
                 case "Enter":
                 case " ":
@@ -1366,16 +1370,28 @@
         }
 
         labelContainer.className = "layers-panel-label-container";
-        if (global.EditableLabel && typeof onLabelChange === "function") {
-            new global.EditableLabel(labelContainer, {
-                value: layer.label || "Layer",
-                allowEmpty: false,
-                minCharacters: 1,
-                maxCharacters: 100,
-                onSuccess: function(newLabel) {
-                    onLabelChange(layer.id, newLabel);
+        if (typeof onLabelChange === "function" && typeof global.EditableLabel === "function") {
+            try {
+                new global.EditableLabel(labelContainer, {
+                    value: layer.label || "Layer",
+                    allowEmpty: false,
+                    minCharacters: 1,
+                    maxCharacters: 100,
+                    autoSize: true,
+                    styleVariant: "minimal",
+                    onSuccess: function(newLabel) {
+                        onLabelChange(layer.id, newLabel);
+                    }
+                });
+            } catch (e) {
+                var label = document.createElement("span");
+                label.className = "layers-panel-label";
+                label.textContent = layer.label || "Layer";
+                if (layer.background) {
+                    label.className += " layers-panel-label-background";
                 }
-            });
+                labelContainer.appendChild(label);
+            }
         } else {
             var label = document.createElement("span");
             label.className = "layers-panel-label";
@@ -1438,16 +1454,25 @@
         folderIcon.setAttribute("aria-hidden", "true");
 
         labelContainer.className = "layers-panel-label-container";
-        if (global.EditableLabel && typeof onLabelChange === "function") {
-            new global.EditableLabel(labelContainer, {
-                value: layer.label || "Group",
-                allowEmpty: false,
-                minCharacters: 1,
-                maxCharacters: 100,
-                onSuccess: function(newLabel) {
-                    onLabelChange(layer.id, newLabel);
-                }
-            });
+        if (typeof onLabelChange === "function" && typeof global.EditableLabel === "function") {
+            try {
+                new global.EditableLabel(labelContainer, {
+                    value: layer.label || "Group",
+                    allowEmpty: false,
+                    minCharacters: 1,
+                    maxCharacters: 100,
+                    autoSize: true,
+                    styleVariant: "minimal",
+                    onSuccess: function(newLabel) {
+                        onLabelChange(layer.id, newLabel);
+                    }
+                });
+            } catch (e) {
+                var label = document.createElement("span");
+                label.className = "layers-panel-label";
+                label.textContent = layer.label || "Group";
+                labelContainer.appendChild(label);
+            }
         } else {
             var label = document.createElement("span");
             label.className = "layers-panel-label";

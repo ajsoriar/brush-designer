@@ -1,0 +1,28 @@
+/*
+ * "default" variant: applied when no styleVariant option is passed.
+ * Roomy padding and rounded corners.
+ */
+
+.editable-label--default {
+  min-width: 120px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.editable-label__input--default {
+  min-width: 120px;
+  padding: 5px 8px;
+  border: 1px solid #666666;
+  border-radius: inherit;
+}
+
+.editable-label__error--default {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b00020;
+}
+
+.editable-label__error--default:not(:empty) {
+  min-height: 18px;
+}
