@@ -1544,6 +1544,32 @@
         reader.readAsDataURL(file);
     }
 
+    // Sprite sheet crops carry neither fileType nor dataUrl: they always come
+    // from a raster sheet, so anything that is not an SVG counts as bitmap.
+    function isVectorImageMeta(meta) {
+        var fileType = meta && meta.fileType ? String(meta.fileType) : "";
+        var dataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
+
+        if (!fileType && dataUrl) {
+            fileType = getImageFileType(null, dataUrl);
+        }
+
+        return fileType.toLowerCase() === "svg";
+    }
+
+    function createImageKindBadge(meta) {
+        var badge = document.createElement("div");
+        var isVector = isVectorImageMeta(meta);
+
+        badge.className = "images-picker-output-kind " + (isVector ?
+            "images-picker-output-kind-vector" :
+            "images-picker-output-kind-bitmap");
+        badge.title = isVector ? "Vector image" : "Bitmap image";
+        badge.setAttribute("aria-hidden", "true");
+
+        return badge;
+    }
+
     function getImageFileType(file, dataUrl) {
         var fileName = file && file.name ? file.name : "";
         var mimeType = file && file.type ? file.type : "";
@@ -2126,6 +2152,7 @@
 
             if (thumb) {
                 li.appendChild(canvas);
+                li.appendChild(createImageKindBadge(meta));
                 li.addEventListener("click", function() {
                     selectThumb(component, list, li, sourceImage, thumb, meta, slug);
                     notifyImageSelected(component, config, sourceImage, thumb, meta, slug);

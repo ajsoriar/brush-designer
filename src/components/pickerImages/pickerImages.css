@@ -644,6 +644,30 @@
     width: 90px;
 }
 
+/* Bitmap/vector badge, pinned over the bottom right corner of the thumbnail.
+   The art is black, so it keeps a white plate to stay readable on both the
+   black item background and any thumbnail underneath. */
+.images-picker-output-kind {
+background-color: #ffffff;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    bottom: 8px;
+    height: 16px;
+    pointer-events: none;
+    position: absolute;
+    right: 8px;
+    width: 16px;
+}
+
+.images-picker-output-kind-bitmap {
+    background-image: url("./kind_bitmap.svg");
+}
+
+.images-picker-output-kind-vector {
+    background-image: url("./kind_vectorrial.svg");
+}
+
 .images-picker-output-item.images-picker-output-selected {
     outline: 3px solid #4da3ff;
     outline-offset: -3px;
