@@ -2191,6 +2191,21 @@
             companionContext.drawImage(snapshot.companionSnapshot, 0, 0);
         }
 
+        // Actions that touch layers other than the active one (a folder moved
+        // with the pointer tool) record them here, since the snapshot above
+        // only covers board.canvas and its linked companion.
+        (snapshot.extraCanvases || []).forEach(function(entry) {
+            var context;
+
+            if (!entry || !entry.canvas || !entry.snapshot) {
+                return;
+            }
+
+            context = entry.canvas.getContext("2d");
+            context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+            context.drawImage(entry.snapshot, 0, 0);
+        });
+
         refreshLayerMasks(board);
         return true;
     }
@@ -3590,6 +3605,13 @@
             return !!getPointerAutoSelectLayer(board, event);
         }
 
+        // A focused folder answers for the whole subtree: when none of its
+        // layers can move, the pointer must not fall back to moving the
+        // unrelated paint layer that board.activeLayerId still points at.
+        if (isActiveFolderPointerMove(board)) {
+            return canMoveActiveFolderWithPointer(board, event);
+        }
+
         if (isPointerToolMode() && !hasActiveSelection(board)) {
             return !isLayerEffectivelyBlocked(board, getActiveLayer(board)) &&
                 !!getCanvasPointerPosition(board, event);
@@ -3749,6 +3771,185 @@
         return layer;
     }
 
+    // When the row focused in the Layers panel is a folder, the pointer tool
+    // translates every paint layer of its subtree instead of the single active
+    // layer. board.activeLayerId always points at a paint layer, so the folder
+    // is read from board.activeNodeId, which is the row the panel focuses.
+    function getActiveFolderNode(board) {
+        var manager = global.PaintBoardLayersManager;
+        var node;
+
+        if (!board || !board.layers || !board.activeNodeId ||
+            !manager || !manager.findLayerNodeById || !manager.isFolderLayer) {
+            return null;
+        }
+
+        node = manager.findLayerNodeById(board.layers, board.activeNodeId);
+
+        return manager.isFolderLayer(node) ? node : null;
+    }
+
+    // Auto-select owns the pointer when it is on: it focuses a paint layer
+    // under the cursor, so the folder is no longer what the panel has selected.
+    function isActiveFolderPointerMove(board) {
+        return !!(isPointerToolMode() &&
+            !isPointerAutoSelectLayerEnabled() &&
+            !hasActiveSelection(board) &&
+            getActiveFolderNode(board));
+    }
+
+    function getFolderMoveLayers(board, folder) {
+        var manager = global.PaintBoardLayersManager;
+        var subtreeIds;
+
+        if (!folder || !manager || !manager.getSubtreeIds || !manager.isPaintLayer) {
+            return [];
+        }
+
+        subtreeIds = manager.getSubtreeIds(board.layers, folder.id);
+
+        return board.layers.filter(function(layer) {
+            return !!layer &&
+                subtreeIds.indexOf(layer.id) >= 0 &&
+                manager.isPaintLayer(layer) &&
+                !layer.background &&
+                !isLayerEffectivelyBlocked(board, layer) &&
+                !!getLayerCanvas(board, layer.id);
+        });
+    }
+
+    function canMoveActiveFolderWithPointer(board, event) {
+        if (!isActiveFolderPointerMove(board) ||
+            !getCanvasPointerPosition(board, event)) {
+            return false;
+        }
+
+        return getFolderMoveLayers(board, getActiveFolderNode(board)).length > 0;
+    }
+
+    function getFolderMoveLayerMaskCanvas(board, layer) {
+        var manager = global.PaintBoardLayersManager;
+
+        if (!layer || !layer.mask || layer.mask.linked === false ||
+            !manager || !manager.getLayerMaskCanvas) {
+            return null;
+        }
+
+        return manager.getLayerMaskCanvas(board, layer.id);
+    }
+
+    function createFolderMoveCanvasEntry(canvas, isMask) {
+        return {
+            canvas: canvas,
+            snapshot: copyCanvas(canvas),
+            isMask: !!isMask
+        };
+    }
+
+    function collectFolderMoveCanvases(board, layers) {
+        var entries = [];
+
+        layers.forEach(function(layer) {
+            var layerCanvas = getLayerCanvas(board, layer.id);
+            var maskCanvas = getFolderMoveLayerMaskCanvas(board, layer);
+
+            if (layerCanvas) {
+                entries.push(createFolderMoveCanvasEntry(layerCanvas, false));
+            }
+
+            if (maskCanvas) {
+                entries.push(createFolderMoveCanvasEntry(maskCanvas, true));
+            }
+        });
+
+        return entries;
+    }
+
+    function startFolderMove(board, event) {
+        var layers = getFolderMoveLayers(board, getActiveFolderNode(board));
+        var entries = collectFolderMoveCanvases(board, layers);
+
+        if (!entries.length) {
+            return;
+        }
+
+        beginUndoableAction(board);
+        if (board.pendingUndoSnapshot) {
+            board.pendingUndoSnapshot.extraCanvases = entries.map(function(entry) {
+                return {
+                    canvas: entry.canvas,
+                    snapshot: entry.snapshot
+                };
+            });
+        }
+
+        board.selectionMove = {
+            startPoint: getSelectionPointerPosition(board, event),
+            originSelection: null,
+            moveContent: true,
+            fullLayerMove: false,
+            folderMove: true,
+            folderCanvases: entries,
+            folderHasMasks: entries.some(function(entry) {
+                return entry.isMask;
+            }),
+            moved: false
+        };
+
+        setSelectionMoveCursor(board, true);
+    }
+
+    // Each entry keeps the canvas as it was on mouse down, so every frame is
+    // drawn from that snapshot instead of accumulating offsets.
+    function drawFolderMove(move, offsetX, offsetY) {
+        move.folderCanvases.forEach(function(entry) {
+            var context = entry.canvas.getContext("2d");
+
+            context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+            if (entry.isMask) {
+                context.fillStyle = "#ffffff";
+                context.fillRect(0, 0, entry.canvas.width, entry.canvas.height);
+            }
+            context.drawImage(entry.snapshot, offsetX, offsetY);
+        });
+    }
+
+    function scheduleFolderMoveMaskRefresh(board) {
+        var schedule;
+
+        if (!board || board.pendingFolderMoveMaskRefresh) {
+            return;
+        }
+
+        schedule = global.requestAnimationFrame || function(callback) {
+            return global.setTimeout(callback, 16);
+        };
+        board.pendingFolderMoveMaskRefresh = true;
+        schedule(function() {
+            board.pendingFolderMoveMaskRefresh = false;
+            refreshLayerMasks(board);
+        });
+    }
+
+    function finishFolderMove(board, event) {
+        var move = board.selectionMove;
+
+        updateSelectionMove(board, event);
+        board.selectionMove = null;
+        setSelectionMoveCursor(board, false);
+
+        if (move.folderHasMasks) {
+            refreshLayerMasks(board);
+        }
+
+        commitUndoableAction(board);
+
+        if (move.moved && global.AppOpenWindows &&
+            global.AppOpenWindows.refreshLayersPanel) {
+            global.AppOpenWindows.refreshLayersPanel(board);
+        }
+    }
+
     function getPointerSelectionSourceFillColor(board) {
         var activeLayer = getActiveLayer(board);
 
@@ -3851,6 +4052,9 @@
             }
         } else if (isPointerAutoSelectLayerEnabled()) {
             return;
+        } else if (isActiveFolderPointerMove(board)) {
+            startFolderMove(board, event);
+            return;
         } else if (hasActiveSelection(board)) {
             originSelection = board.selection;
         } else if (isPointerToolMode()) {
@@ -3916,6 +4120,18 @@
         offsetX = point.x - move.startPoint.x;
         offsetY = point.y - move.startPoint.y;
 
+        if (move.folderMove) {
+            drawFolderMove(move, offsetX, offsetY);
+            if (offsetX || offsetY) {
+                move.moved = true;
+                markUndoableChange(board);
+            }
+            if (move.folderHasMasks) {
+                scheduleFolderMoveMaskRefresh(board);
+            }
+            return;
+        }
+
         if (move.fullLayerMove) {
             if (move.moveContent && move.baseCanvas && move.selectionPixelsCanvas) {
                 board.context.clearRect(0, 0, board.canvas.width, board.canvas.height);
@@ -3955,6 +4171,11 @@
         var movedLinkedCompanion;
 
         if (!board.selectionMove) {
+            return;
+        }
+
+        if (board.selectionMove.folderMove) {
+            finishFolderMove(board, event);
             return;
         }
 
