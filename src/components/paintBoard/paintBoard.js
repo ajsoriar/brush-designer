@@ -2949,7 +2949,13 @@
             dims = getImageBrushPreviewDimensions(brush, image);
 
             if (dims) {
-                global.PaintBoardTempLayer.showRectangle(board.tempLayerElement, point, dims.width, dims.height);
+                global.PaintBoardTempLayer.showRectangle(
+                    board.tempLayerElement,
+                    point,
+                    dims.width,
+                    dims.height,
+                    normalizeImageBrushAngle(brush && brush.angle)
+                );
                 return;
             }
         }
