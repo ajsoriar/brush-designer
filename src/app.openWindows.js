@@ -53,6 +53,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         crazy: false,
         crazy2: false,
         crazyBrightness: 0,
+        opacity: 100,
         image: null
     };
     var DEFAULT_IMAGE_BRUSH_SCALE_SPEED = 2;
@@ -2432,8 +2433,10 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var pickerWidth = 360;
         var pickerHeight = 420;
         var pickerSizeControlHeight = 44;
+        var pickerOpacityControlHeight = 34;
         var pickerPreviewHeight = 154;
-        var pickerContentHeight = pickerHeight + pickerPreviewHeight + pickerSizeControlHeight;
+        var pickerContentHeight = pickerHeight + pickerPreviewHeight +
+            pickerSizeControlHeight + pickerOpacityControlHeight;
         var selectedImageBrush = getCurrentImageBrush();
         var selectedImageBrushScaleSpeed = getCurrentImageBrushScaleSpeed();
         var pickerWindow;
@@ -2444,6 +2447,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             updateImagesPickerWindowTitle();
             if (appImagesPicker && appImagesPicker.refreshLayout) {
                 appImagesPicker.refreshLayout();
+            }
+            if (appImagesPicker && appImagesPicker.setOpacity) {
+                appImagesPicker.setOpacity(normalizeImageBrushOpacity(selectedImageBrush.opacity), true);
             }
             if (appImagesPicker && appImagesPicker.setBrushSize) {
                 appImagesPicker.setBrushSize(selectedImageBrush.size, true);
@@ -2534,6 +2540,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             containerId: pickerWindow.contentId,
             width: pickerWidth,
             height: pickerHeight,
+            opacity: normalizeImageBrushOpacity(selectedImageBrush.opacity),
             brushSize: selectedImageBrush.size,
             useRealSize: !!selectedImageBrush.useRealSize,
             colorize: !!selectedImageBrush.colorize,
@@ -2557,6 +2564,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 if (global.PaintTools && typeof global.PaintTools.use === "function") {
                     global.PaintTools.use("IMAGES");
                 }
+            },
+            onOpacityChange: function(opacity) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    opacity: normalizeImageBrushOpacity(opacity)
+                }));
             },
             onBrushSizeChange: function(size) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
@@ -3034,7 +3046,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             tintKeepShading: source.tintKeepShading,
             crazy: source.crazy,
             crazy2: source.crazy2,
-            crazyBrightness: source.crazyBrightness
+            crazyBrightness: source.crazyBrightness,
+            opacity: source.opacity
         }));
 
         if (typeof presetData.scaleSpeed !== "undefined") {
@@ -3183,6 +3196,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             return;
         }
 
+        if (appImagesPicker.setOpacity) {
+            appImagesPicker.setOpacity(normalizeImageBrushOpacity(normalizedBrush.opacity), true);
+        }
         if (appImagesPicker.setBrushSize) {
             appImagesPicker.setBrushSize(normalizedBrush.size, true);
         }
@@ -3284,7 +3300,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             tintKeepShading: !!current.tintKeepShading,
             crazy: !!current.crazy,
             crazy2: !!current.crazy2,
-            crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness)
+            crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness),
+            opacity: normalizeImageBrushOpacity(current.opacity)
         };
     }
 
@@ -3487,6 +3504,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             crazy: !!normalized.crazy && !normalized.crazy2,
             crazy2: !!normalized.crazy2,
             crazyBrightness: normalizeImageBrushCrazyBrightness(normalized.crazyBrightness),
+            opacity: normalizeImageBrushOpacity(normalized.opacity),
             image: null
         };
     }
@@ -3509,6 +3527,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return Math.max(1, Math.min(10, numericSpeed));
+    }
+
+    function normalizeImageBrushOpacity(value) {
+        var opacity = parseInt(value, 10);
+
+        if (isNaN(opacity)) {
+            opacity = DEFAULT_IMAGE_BRUSH.opacity;
+        }
+
+        return Math.max(0, Math.min(100, opacity));
     }
 
     function normalizeImageBrushCrazyBrightness(value) {

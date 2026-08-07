@@ -6677,6 +6677,7 @@
         var paintColor = crazy || crazy2 ?
             (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) :
             getCurrentPaintColor(board);
+        var opacity = normalizeImageBrushOpacity(brush && brush.opacity);
 
         if (image && image.complete && image.naturalWidth) {
             if (tintKeepShading) {
@@ -6701,19 +6702,32 @@
                 );
             }
 
+            board.context.save();
+            board.context.globalAlpha = opacity / 100;
+
             if (angle !== 0) {
-                board.context.save();
                 board.context.translate(x, y);
                 board.context.rotate(angleRad);
                 board.context.drawImage(sourceImage, -dims.width / 2, -dims.height / 2, dims.width, dims.height);
-                board.context.restore();
             } else {
                 board.context.drawImage(sourceImage, x - dims.width / 2, y - dims.height / 2, dims.width, dims.height);
             }
+
+            board.context.restore();
             return;
         }
 
         paintRoundPoint(board, x, y);
+    }
+
+    function normalizeImageBrushOpacity(value) {
+        var opacity = parseInt(value, 10);
+
+        if (isNaN(opacity)) {
+            return 100;
+        }
+
+        return Math.max(0, Math.min(100, opacity));
     }
 
     function getImageBrushImage(brush) {

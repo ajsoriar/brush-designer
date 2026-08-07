@@ -16,6 +16,7 @@
         width: 360,
         height: 420,
         previewSize: 138,
+        opacity: 100,
         brushSize: 128,
         useRealSize: false,
         colorize: false,
@@ -32,6 +33,8 @@
         autoRotate: false,
         autoRotateIntervalMs: 80,
         autoRotateSpeed: 1,
+        minOpacity: 0,
+        maxOpacity: 100,
         minBrushSize: 16,
         maxBrushSize: 512,
         minScaleSpeed: 1,
@@ -45,6 +48,7 @@
         autoloadAllGalleries: false,
         autoloadDefault: true,
         onImageSelected: null,
+        onOpacityChange: null,
         onBrushSizeChange: null,
         onUseRealSizeChange: null,
         onColorizeChange: null,
@@ -67,6 +71,10 @@
     function ImagesPicker(options) {
         var config = extend(extend({}, DEFAULTS), options || {});
         var container = getContainer(config.containerId);
+        var opacityControl = document.createElement("div");
+        var opacityLabel = document.createElement("span");
+        var opacitySlider = document.createElement("input");
+        var opacityValue = document.createElement("span");
         var sizeControl = document.createElement("div");
         var sizeLabel = document.createElement("span");
         var sizeSlider = document.createElement("input");
@@ -138,6 +146,19 @@
         element.className = "images-picker";
         element.style.width = "100%";
         element.style.height = config.height + "px";
+
+        opacityControl.className = "images-picker-opacity-control";
+        opacityLabel.className = "images-picker-opacity-label";
+        opacityLabel.textContent = "Opacity";
+        opacitySlider.className = "images-picker-opacity-slider";
+        opacitySlider.type = "range";
+        opacitySlider.min = String(config.minOpacity);
+        opacitySlider.max = String(config.maxOpacity);
+        opacitySlider.step = "1";
+        opacityValue.className = "images-picker-opacity-value";
+        opacityControl.appendChild(opacityLabel);
+        opacityControl.appendChild(opacitySlider);
+        opacityControl.appendChild(opacityValue);
 
         sizeControl.className = "images-picker-size-control";
         sizeLabel.className = "images-picker-size-label";
@@ -344,6 +365,10 @@
             id: componentId,
             element: element,
             previewElement: preview,
+            opacityControl: opacityControl,
+            opacityLabel: opacityLabel,
+            opacitySlider: opacitySlider,
+            opacityValue: opacityValue,
             sizeControl: sizeControl,
             sizeSlider: sizeSlider,
             sizeValue: sizeValue,
@@ -398,6 +423,7 @@
             previewCanvas: previewCanvas,
             previewPlaceholder: previewPlaceholder,
             previewResolution: previewResolution,
+            opacity: normalizeOpacity(config.opacity, config),
             brushSize: normalizeBrushSize(config.brushSize, config),
             useRealSize: !!config.useRealSize,
             colorize: !!config.colorize,
@@ -419,6 +445,12 @@
             selectedImage: null,
             imageContextMenu: null,
             onImageSelected: config.onImageSelected,
+            getOpacity: function() {
+                return component.opacity;
+            },
+            setOpacity: function(value, skipCallback) {
+                setOpacity(component, config, value, skipCallback);
+            },
             getBrushSize: function() {
                 return component.brushSize;
             },
@@ -513,6 +545,9 @@
                 if (component.bodyTabs && component.bodyTabs.destroy) {
                     component.bodyTabs.destroy();
                 }
+                if (opacityControl.parentNode) {
+                    opacityControl.parentNode.removeChild(opacityControl);
+                }
                 if (sizeControl.parentNode) {
                     sizeControl.parentNode.removeChild(sizeControl);
                 }
@@ -546,6 +581,7 @@
             }
         };
 
+        setOpacity(component, config, component.opacity, true);
         setBrushSize(component, config, component.brushSize, true);
         setUseRealSize(component, config, component.useRealSize, true);
         setColorize(component, config, component.colorize, true);
@@ -565,6 +601,10 @@
         setAutoRotateSpeed(component, config, component.autoRotateSpeed, true);
         bindPaintToolRotationSync(component, config);
         updateRealSizeLabel(component);
+
+        opacitySlider.addEventListener("input", function() {
+            setOpacity(component, config, opacitySlider.value);
+        });
 
         sizeSlider.addEventListener("input", function() {
             if (component.useRealSize) {
@@ -639,6 +679,7 @@
             setAutoRotateSpeed(component, config, rotateSpeedSlider.value);
         });
 
+        container.appendChild(opacityControl);
         container.appendChild(sizeControl);
         container.appendChild(realSizeControl);
         container.appendChild(crazyBrightnessControl);
@@ -2707,6 +2748,22 @@
         }
     }
 
+    function setOpacity(component, config, value, skipCallback) {
+        var normalizedOpacity = normalizeOpacity(value, config);
+
+        component.opacity = normalizedOpacity;
+        component.opacitySlider.value = String(normalizedOpacity);
+        component.opacityValue.textContent = normalizedOpacity + "%";
+
+        if (component.selectedImage) {
+            setSelectedImage(component, component.selectedImage);
+        }
+
+        if (!skipCallback && typeof config.onOpacityChange === "function") {
+            config.onOpacityChange(normalizedOpacity, component);
+        }
+    }
+
     function setFrontColor(component, color) {
         component.frontColor = normalizeFrontColor(color);
         component.colorizeSwatch.style.backgroundColor = component.frontColor;
@@ -2981,6 +3038,9 @@
 
         context.save();
 
+        // The preview shows the brush as it will be stamped, opacity included.
+        context.globalAlpha = normalizeOpacity(component.opacity, DEFAULTS) / 100;
+
         if (component.grayscale) {
             context.filter = "grayscale(1)";
         }
@@ -2999,6 +3059,26 @@
 
         context.drawImage(spriteImage, sourceX, sourceY, sourceW, sourceH, drawX, drawY, drawW, drawH);
         context.restore();
+    }
+
+    function normalizeOpacity(value, config) {
+        var numericOpacity = parseInt(value, 10);
+        var min = parseInt(config.minOpacity, 10);
+        var max = parseInt(config.maxOpacity, 10);
+
+        if (isNaN(min)) {
+            min = DEFAULTS.minOpacity;
+        }
+
+        if (isNaN(max)) {
+            max = DEFAULTS.maxOpacity;
+        }
+
+        if (isNaN(numericOpacity)) {
+            numericOpacity = DEFAULTS.opacity;
+        }
+
+        return Math.max(min, Math.min(max, numericOpacity));
     }
 
     function normalizeBrushSize(size, config) {
