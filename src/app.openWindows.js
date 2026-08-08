@@ -2433,7 +2433,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         };
         var pickerWidth = 360;
         var pickerHeight = 420;
-        var pickerSizeControlHeight = 44;
+        // The Size row carries the resize hint on a second line.
+        var pickerSizeControlHeight = 58;
         var pickerOpacityControlHeight = 34;
         var pickerPreviewHeight = 154;
         var pickerContentHeight = pickerHeight + pickerPreviewHeight +

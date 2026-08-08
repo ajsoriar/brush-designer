@@ -173,9 +173,13 @@
         sizeSlider.max = String(config.maxBrushSize);
         sizeSlider.step = "1";
         sizeValue.className = "images-picker-size-value";
+        sizeHint.className = "images-picker-size-hint";
+        sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
         sizeControl.appendChild(sizeLabel);
         sizeControl.appendChild(sizeSlider);
         sizeControl.appendChild(sizeValue);
+        // The hint wraps onto its own line right under the slider it describes.
+        sizeControl.appendChild(sizeHint);
 
         // Color row: the mutually exclusive color modes plus Grayscale, which is a color
         // effect too but stacks on top of them instead of replacing them (hence a checkbox
@@ -263,9 +267,6 @@
         crazyBrightnessControl.appendChild(crazyBrightnessSlider);
         crazyBrightnessControl.appendChild(crazyBrightnessValue);
         crazyBrightnessControl.appendChild(crazyBrightnessResetButton);
-
-        sizeHint.className = "images-picker-size-hint";
-        sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
 
         effectsControl.className = "images-picker-effects-control";
 
@@ -567,9 +568,6 @@
                 if (crazyBrightnessControl.parentNode) {
                     crazyBrightnessControl.parentNode.removeChild(crazyBrightnessControl);
                 }
-                if (sizeHint.parentNode) {
-                    sizeHint.parentNode.removeChild(sizeHint);
-                }
                 if (effectsControl.parentNode) {
                     effectsControl.parentNode.removeChild(effectsControl);
                 }
@@ -693,7 +691,6 @@
         container.appendChild(sizeControl);
         container.appendChild(realSizeControl);
         container.appendChild(crazyBrightnessControl);
-        container.appendChild(sizeHint);
         container.appendChild(effectsControl);
         container.appendChild(scaleSpeedControl);
         container.appendChild(angleControl);
