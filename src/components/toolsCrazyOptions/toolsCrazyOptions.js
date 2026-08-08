@@ -10,6 +10,8 @@
         algorithm: "random",
         jump: false,
         loop: false,
+        around: false,
+        aroundSize: 3,
         onPreset: null,
         onChange: null
     };
@@ -17,6 +19,11 @@
         { value: "random", label: "Random" },
         { value: "picker-vertical", label: "Vertical" },
         { value: "picker-horizontal", label: "Horizontal" }
+    ];
+    var AROUND_SIZES = [
+        { value: "3", label: "3" },
+        { value: "5", label: "5" },
+        { value: "7", label: "7" }
     ];
     var SETUPS = {
         "random-lines-crazy": {
@@ -37,9 +44,13 @@
         var presetButton = document.createElement("button");
         var algorithmStack = document.createElement("div");
         var optionStack = document.createElement("div");
+        var aroundStack = document.createElement("div");
+        var aroundSizeRow = document.createElement("div");
         var algorithmInputs = {};
+        var aroundSizeInputs = {};
         var jumpInput = createCheckbox(optionStack, "Jump");
         var loopInput = createCheckbox(optionStack, "Loop");
+        var aroundInput = createCheckbox(aroundStack, "Crazy Arroud");
         var componentId = config.id || ("tools-crazy-options-" + Date.now());
         var setupResetOptions = null;
         var activeSetup = null;
@@ -58,12 +69,17 @@
         presetButton.textContent = "Preset";
         algorithmStack.className = "tools-crazy-options-stack";
         optionStack.className = "tools-crazy-options-stack";
-        buildAlgorithmRadios(algorithmStack, algorithmInputs, componentId);
+        aroundStack.className = "tools-crazy-options-stack";
+        aroundSizeRow.className = "tools-crazy-options-row";
+        buildRadios(algorithmStack, algorithmInputs, componentId + "-algorithm", ALGORITHMS);
+        buildRadios(aroundSizeRow, aroundSizeInputs, componentId + "-around-size", AROUND_SIZES);
 
         grid.appendChild(toggleButton);
         grid.appendChild(algorithmStack);
         grid.appendChild(optionStack);
+        grid.appendChild(aroundStack);
         optionStack.appendChild(presetButton);
+        aroundStack.appendChild(aroundSizeRow);
         element.appendChild(legend);
         element.appendChild(grid);
         container.appendChild(element);
@@ -115,20 +131,34 @@
         presetButton.addEventListener("click", function() {
             selectCrazyPreset();
         });
-        bindAlgorithmRadios(algorithmInputs, function() {
+        bindRadios(algorithmInputs, function() {
             syncDependentInputs();
             notifyChange();
         });
+        bindRadios(aroundSizeInputs, notifyChange);
         jumpInput.addEventListener("change", notifyChange);
         loopInput.addEventListener("change", notifyChange);
+        aroundInput.addEventListener("change", function() {
+            syncDependentInputs();
+            notifyChange();
+        });
 
         return component;
 
         function setOptions(nextOptions) {
             var current = readOptions();
             var safe = nextOptions || {};
-            var algorithm = normalizeAlgorithm(
-                Object.prototype.hasOwnProperty.call(safe, "algorithm") ? safe.algorithm : current.algorithm
+            var algorithm = normalizeValue(
+                Object.prototype.hasOwnProperty.call(safe, "algorithm") ? safe.algorithm : current.algorithm,
+                ALGORITHMS,
+                DEFAULTS.algorithm
+            );
+            var aroundSize = normalizeValue(
+                String(
+                    Object.prototype.hasOwnProperty.call(safe, "aroundSize") ? safe.aroundSize : current.aroundSize
+                ),
+                AROUND_SIZES,
+                String(DEFAULTS.aroundSize)
             );
 
             toggleButton.classList.toggle(
@@ -142,25 +172,32 @@
             toggleButton.title = "Rainbow Crazy Mode: " +
                 (toggleButton.classList.contains("tools-crazy-options-toggle-on") ? "ON" : "OFF");
             algorithmInputs[algorithm].checked = true;
+            aroundSizeInputs[aroundSize].checked = true;
             jumpInput.checked = Object.prototype.hasOwnProperty.call(safe, "jump") ? !!safe.jump : current.jump;
             loopInput.checked = Object.prototype.hasOwnProperty.call(safe, "loop") ? !!safe.loop : current.loop;
+            aroundInput.checked = Object.prototype.hasOwnProperty.call(safe, "around") ? !!safe.around : current.around;
             syncDependentInputs();
         }
 
         function readOptions() {
             return {
                 active: toggleButton.classList.contains("tools-crazy-options-toggle-on"),
-                algorithm: readAlgorithm(algorithmInputs),
+                algorithm: readRadioValue(algorithmInputs, DEFAULTS.algorithm),
                 jump: !!jumpInput.checked,
-                loop: !!loopInput.checked
+                loop: !!loopInput.checked,
+                around: !!aroundInput.checked,
+                aroundSize: parseInt(readRadioValue(aroundSizeInputs, String(DEFAULTS.aroundSize)), 10)
             };
         }
 
         function syncDependentInputs() {
-            var disabled = readAlgorithm(algorithmInputs) === "random";
+            var disabled = readRadioValue(algorithmInputs, DEFAULTS.algorithm) === "random";
 
             jumpInput.disabled = disabled;
             loopInput.disabled = disabled;
+            Object.keys(aroundSizeInputs).forEach(function(key) {
+                aroundSizeInputs[key].disabled = !aroundInput.checked;
+            });
         }
 
         function notifyChange() {
@@ -245,10 +282,8 @@
         return null;
     }
 
-    function buildAlgorithmRadios(container, inputs, componentId) {
-        var groupName = componentId + "-algorithm";
-
-        ALGORITHMS.forEach(function(item) {
+    function buildRadios(container, inputs, groupName, items) {
+        items.forEach(function(item) {
             var label = document.createElement("label");
             var input = document.createElement("input");
 
@@ -273,7 +308,7 @@
         return input;
     }
 
-    function bindAlgorithmRadios(inputs, onChange) {
+    function bindRadios(inputs, onChange) {
         Object.keys(inputs).forEach(function(key) {
             inputs[key].addEventListener("change", function() {
                 if (inputs[key].checked) {
@@ -283,8 +318,8 @@
         });
     }
 
-    function readAlgorithm(inputs) {
-        var selected = DEFAULTS.algorithm;
+    function readRadioValue(inputs, fallback) {
+        var selected = fallback;
 
         Object.keys(inputs).some(function(key) {
             if (inputs[key].checked) {
@@ -296,12 +331,12 @@
         return selected;
     }
 
-    function normalizeAlgorithm(algorithm) {
-        var valid = ALGORITHMS.some(function(item) {
-            return item.value === algorithm;
+    function normalizeValue(value, items, fallback) {
+        var valid = items.some(function(item) {
+            return item.value === value;
         });
 
-        return valid ? algorithm : DEFAULTS.algorithm;
+        return valid ? value : fallback;
     }
 
     function setVisible(element, visible) {

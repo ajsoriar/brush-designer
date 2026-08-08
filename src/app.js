@@ -35,6 +35,8 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.App.memory.rainbowCrazyAlgorithm = global.App.memory.rainbowCrazyAlgorithm || "random";
     global.App.memory.rainbowCrazyJump = !!global.App.memory.rainbowCrazyJump;
     global.App.memory.rainbowCrazyLoop = !!global.App.memory.rainbowCrazyLoop;
+    global.App.memory.rainbowCrazyAround = !!global.App.memory.rainbowCrazyAround;
+    global.App.memory.rainbowCrazyAroundSize = global.App.memory.rainbowCrazyAroundSize || 3;
     global.App.memory.pointerAutoSelectLayer = !!global.App.memory.pointerAutoSelectLayer;
     global.App.memory.currentDesignedBrushWidth = global.App.memory.currentDesignedBrushWidth || 256;
     global.App.memory.currentLineDesign = global.App.memory.currentLineDesign || {
@@ -575,6 +577,8 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
             algorithm: global.App.memory.rainbowCrazyAlgorithm,
             jump: global.App.memory.rainbowCrazyJump,
             loop: global.App.memory.rainbowCrazyLoop,
+            around: global.App.memory.rainbowCrazyAround,
+            aroundSize: global.App.memory.rainbowCrazyAroundSize,
             onPreset: function() {
                 applyCrazyPresetAcrossTools();
             },
@@ -583,6 +587,8 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                 global.App.memory.rainbowCrazyAlgorithm = options.algorithm;
                 global.App.memory.rainbowCrazyJump = options.jump;
                 global.App.memory.rainbowCrazyLoop = options.loop;
+                global.App.memory.rainbowCrazyAround = options.around;
+                global.App.memory.rainbowCrazyAroundSize = options.aroundSize;
                 syncRandomLinesColorModeFromCrazyOptions(options);
             }
         });

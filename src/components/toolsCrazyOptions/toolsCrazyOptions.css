@@ -23,13 +23,24 @@
     align-items: center;
     display: grid;
     gap: 6px;
-    grid-template-columns: auto auto auto;
+    grid-template-columns: auto auto auto auto;
 }
 
 .tools-crazy-options-stack {
     display: flex;
     flex-direction: column;
     gap: 2px;
+}
+
+.tools-crazy-options-row {
+    display: flex;
+    flex-direction: row;
+    gap: 6px;
+    padding-left: 12px;
+}
+
+.tools-crazy-options-row label:has(input:disabled) {
+    color: #9a9a9a;
 }
 
 .tools-crazy-options label {
