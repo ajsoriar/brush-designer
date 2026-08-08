@@ -1686,7 +1686,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             mode === "ROUND-POINTS" ||
             mode === "SQUARED-LINES" ||
             mode === "ROUND-LINES" ||
-            mode === "PENCIL-TOOL";
+            mode === "PENCIL-TOOL" ||
+            mode === "REMOVE";
     }
 
     function openLinesDesignerWindow() {

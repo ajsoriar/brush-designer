@@ -179,11 +179,11 @@
         sizeSlider.step = "1";
         sizeValue.className = "images-picker-size-value";
         sizeHint.className = "images-picker-size-hint";
-        sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
+        sizeHint.textContent = "Use Shift + mouse wheel or +/- keys.";
         sizeControl.appendChild(sizeLabel);
         sizeControl.appendChild(sizeSlider);
         sizeControl.appendChild(sizeValue);
-        // The hint wraps onto its own line right under the slider it describes.
+        // The hint shares the second line with the Real Size toggle.
         sizeControl.appendChild(sizeHint);
 
         sizeSectionTitle.className = "images-picker-section-title";
@@ -200,7 +200,7 @@
 
         // Real Size belongs with the Size slider: it makes both that slider and Scaling
         // speed inert, since paintBoard.js then stamps at the source's native dimensions.
-        realSizeRow.className = "images-picker-effects-control";
+        realSizeRow.className = "images-picker-real-size-row";
         realSizeToggle.className = "images-picker-effect-control images-picker-real-size-toggle";
         realSizeCheckbox.className = "images-picker-real-size-checkbox";
         realSizeCheckbox.type = "checkbox";
@@ -214,6 +214,7 @@
         realSizeToggle.appendChild(realSizeCheckbox);
         realSizeToggle.appendChild(realSizeLabelWrap);
         realSizeRow.appendChild(realSizeToggle);
+        sizeControl.appendChild(realSizeRow);
 
         noneControl.className = "images-picker-none-control";
         noneRadio.className = "images-picker-none-radio";
@@ -395,7 +396,6 @@
         mountedRows = [
             sizeSectionTitle,
             sizeControl,
-            realSizeRow,
             scaleSpeedControl,
             colorSectionTitle,
             opacityControl,
@@ -2727,6 +2727,7 @@
     function setUseRealSize(component, config, value, skipCallback) {
         component.useRealSize = !!value;
         component.realSizeCheckbox.checked = component.useRealSize;
+        component.sizeSlider.disabled = component.useRealSize;
 
         if (!skipCallback && typeof config.onUseRealSizeChange === "function") {
             config.onUseRealSizeChange(component.useRealSize, component);

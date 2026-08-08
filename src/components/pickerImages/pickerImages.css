@@ -76,6 +76,11 @@
     min-width: 0;
 }
 
+.images-picker-size-slider:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
 .images-picker-size-label {
     color: #222;
     flex: 0 0 auto;
@@ -267,14 +272,22 @@
     line-height: 1.1;
 }
 
-/* Second line of the Size row: the parent supplies the background, border and
-   horizontal padding, so the hint only has to claim a full-width flex line. */
+/* Second line of the Size row: the hint uses the available space while the
+   Real Size toggle stays aligned at its right edge. */
 .images-picker-size-hint {
     color: #444;
-    flex: 0 0 100%;
+    flex: 1 1 auto;
     font-family: Arial, sans-serif;
     font-size: 11px;
     line-height: 1.3;
+    min-width: 0;
+}
+
+.images-picker-real-size-row {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    margin-left: auto;
 }
 
 .images-picker-effects-control {

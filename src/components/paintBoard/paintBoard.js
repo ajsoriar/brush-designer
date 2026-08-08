@@ -2990,7 +2990,8 @@
             toolMode === PAINT_TOOL_MODES.SQUARED_POINTS ||
             toolMode === PAINT_TOOL_MODES.ROUND_POINTS ||
             toolMode === PAINT_TOOL_MODES.SQUARED_LINES ||
-            toolMode === PAINT_TOOL_MODES.ROUND_LINES;
+            toolMode === PAINT_TOOL_MODES.ROUND_LINES ||
+            toolMode === PAINT_TOOL_MODES.REMOVE;
     }
 
     function isSquareBrushHoverPreviewToolMode(mode) {
@@ -2998,7 +2999,8 @@
 
         return toolMode === PAINT_TOOL_MODES.SQUARED_POINTS ||
             (toolMode === PAINT_TOOL_MODES.PENCIL_TOOL && isCurrentPencilSquareBrushMode()) ||
-            toolMode === PAINT_TOOL_MODES.SQUARED_LINES;
+            toolMode === PAINT_TOOL_MODES.SQUARED_LINES ||
+            toolMode === PAINT_TOOL_MODES.REMOVE;
     }
 
     function getCurrentHoverBrushSize(board) {
