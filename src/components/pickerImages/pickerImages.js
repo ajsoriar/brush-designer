@@ -1,4 +1,6 @@
-﻿(function(global) {
+﻿import { getCanvasOutline } from "./canvas-vector-outline.js";
+
+(function(global) {
 
     "use strict";
 
@@ -9,6 +11,7 @@
     var libraryTxtUrlMap = buildLibraryTxtUrlMap();
     var DEFAULT_LIBRARY_ID = "DEFAULT";
     var PREVIEW_ASSET_MIME = "application/x-images-picker-preview-asset";
+    var OUTLINE_RASTER_MAX_SIZE = 512;
 
     var DEFAULTS = {
         id: null,
@@ -1495,7 +1498,8 @@
                 imageElement: image,
                 name: file.name || ("Image " + nextOrder),
                 dataUrl: sourceDataUrl,
-                fileType: getImageFileType(file, sourceDataUrl)
+                fileType: getImageFileType(file, sourceDataUrl),
+                outline: buildImageOutline(image)
             });
             selectedMeta = parsed.images[parsed.images.length - 1];
             selectedRect = {
@@ -1542,6 +1546,84 @@
             fail("Unable to read dropped image.");
         };
         reader.readAsDataURL(file);
+    }
+
+    // Gallery images may ship a precomputed `outline`: the silhouette as a list
+    // of points in the image's own pixel space. Both [{x, y}, ...] and
+    // [[x, y], ...] are accepted, and an { points: [...] } wrapper too.
+    function readImageOutline(item) {
+        var source = item && item.outline;
+        var points;
+
+        if (source && !Array.isArray(source) && Array.isArray(source.points)) {
+            source = source.points;
+        }
+
+        if (!Array.isArray(source)) {
+            return null;
+        }
+
+        points = source.map(function(point) {
+            if (Array.isArray(point)) {
+                return { x: Number(point[0]), y: Number(point[1]) };
+            }
+
+            return {
+                x: Number(point && point.x),
+                y: Number(point && point.y)
+            };
+        }).filter(function(point) {
+            return isFinite(point.x) && isFinite(point.y);
+        });
+
+        // Fewer than 3 points cannot describe a silhouette, so it is treated as
+        // missing and regenerated.
+        return points.length >= 3 ? points : null;
+    }
+
+    // Generated once per image when the gallery JSON carries no outline.
+    // getCanvasOutline() only takes canvases, so an <img> is rasterized first.
+    // Large sources are capped and the points scaled back, since the silhouette
+    // is measured on a 96px bitmap anyway.
+    function buildImageOutline(source) {
+        var width = (source && (source.naturalWidth || source.width)) || 0;
+        var height = (source && (source.naturalHeight || source.height)) || 0;
+        var canvas;
+        var context;
+        var scale;
+        var outline;
+
+        if (!width || !height) {
+            return [];
+        }
+
+        scale = Math.min(1, OUTLINE_RASTER_MAX_SIZE / Math.max(width, height));
+        canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        context = canvas.getContext("2d");
+
+        if (!context) {
+            return [];
+        }
+
+        try {
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            outline = getCanvasOutline(canvas, {
+                maxSize: 96,
+                simplifyTolerance: 2
+            });
+        } catch (error) {
+            console.warn("Could not build the image outline", error);
+            return [];
+        }
+
+        return outline.points.map(function(point) {
+            return {
+                x: Math.round((point.x / scale) * 100) / 100,
+                y: Math.round((point.y / scale) * 100) / 100
+            };
+        });
     }
 
     // Sprite sheet crops carry neither fileType nor dataUrl: they always come
@@ -1851,7 +1933,8 @@
                         imageElement: image,
                         name: name,
                         dataUrl: dataUrl,
-                        fileType: String(item && item.fileType || getImageFileType(null, dataUrl)).toLowerCase()
+                        fileType: String(item && item.fileType || getImageFileType(null, dataUrl)).toLowerCase(),
+                        outline: readImageOutline(item) || buildImageOutline(image)
                     };
                 })
                 .catch(function() {
@@ -1956,7 +2039,8 @@
                     width: w,
                     height: h,
                     fileType: String(meta.fileType || getImageFileType(null, originalDataUrl)).toLowerCase(),
-                    dataUrl: originalDataUrl
+                    dataUrl: originalDataUrl,
+                    outline: readImageOutline(meta) || []
                 });
                 return;
             }
@@ -1986,7 +2070,8 @@
                 width: w,
                 height: h,
                 fileType: "png",
-                dataUrl: canvas.toDataURL("image/png")
+                dataUrl: canvas.toDataURL("image/png"),
+                outline: readImageOutline(meta) || buildImageOutline(canvas)
             });
         });
 
@@ -3015,6 +3100,7 @@
                 crazy: component.crazy,
                 crazy2: component.crazy2,
                 crazyBrightness: component.crazyBrightness,
+                outline: readImageOutline(meta) || [],
                 library: slug,
                 order: meta && meta.order ? meta.order : 0
             }, component);
@@ -3048,9 +3134,31 @@
             crazy: component.crazy,
             crazy2: component.crazy2,
             crazyBrightness: component.crazyBrightness,
+            // The flips are baked into the canvas above, so the stored outline
+            // (taken from the unflipped image) has to be mirrored to match.
+            outline: mirrorOutline(
+                readImageOutline(meta) || buildImageOutline(canvas),
+                w,
+                h,
+                component.flipHorizontal,
+                component.flipVertical
+            ),
             library: slug,
             order: meta && meta.order ? meta.order : 0
         }, component);
+    }
+
+    function mirrorOutline(points, width, height, flipHorizontal, flipVertical) {
+        if (!Array.isArray(points) || (!flipHorizontal && !flipVertical)) {
+            return points || [];
+        }
+
+        return points.map(function(point) {
+            return {
+                x: flipHorizontal ? width - point.x : point.x,
+                y: flipVertical ? height - point.y : point.y
+            };
+        });
     }
 
     function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height) {

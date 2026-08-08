@@ -311,6 +311,14 @@
     fill: rgba(255, 0, 0, 0.5);
 }
 
+/* Image brush silhouette inside the red preview rectangle. Blue is the same
+   guide color used by the temp shape lines, and no crispEdges here because it
+   would leave the slanted sides of the polygon jagged. */
+.paint-board-temp-brush-shape {
+    fill: none;
+    stroke: #2563eb;
+}
+
 .paint-board-canvas {
     display: block;
     height: 100%;

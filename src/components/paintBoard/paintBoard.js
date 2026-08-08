@@ -2954,7 +2954,14 @@
                     point,
                     dims.width,
                     dims.height,
-                    normalizeImageBrushAngle(brush && brush.angle)
+                    {
+                        angle: normalizeImageBrushAngle(brush && brush.angle),
+                        outline: {
+                            points: brush && brush.outline,
+                            width: dims.sourceWidth,
+                            height: dims.sourceHeight
+                        }
+                    }
                 );
                 return;
             }
@@ -6798,7 +6805,10 @@
 
         return dims ? {
             width: dims.width,
-            height: dims.height
+            height: dims.height,
+            // Coordinate space the brush outline points live in.
+            sourceWidth: dims.sourceWidth,
+            sourceHeight: dims.sourceHeight
         } : null;
     }
 

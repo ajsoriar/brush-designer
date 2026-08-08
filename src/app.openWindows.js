@@ -54,6 +54,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         crazy2: false,
         crazyBrightness: 0,
         opacity: 100,
+        outline: [],
         image: null
     };
     var DEFAULT_IMAGE_BRUSH_SCALE_SPEED = 2;
@@ -3047,7 +3048,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             crazy: source.crazy,
             crazy2: source.crazy2,
             crazyBrightness: source.crazyBrightness,
-            opacity: source.opacity
+            opacity: source.opacity,
+            outline: source.outline
         }));
 
         if (typeof presetData.scaleSpeed !== "undefined") {
@@ -3301,7 +3303,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             crazy: !!current.crazy,
             crazy2: !!current.crazy2,
             crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness),
-            opacity: normalizeImageBrushOpacity(current.opacity)
+            opacity: normalizeImageBrushOpacity(current.opacity),
+            outline: normalizeImageBrushOutline(current.outline)
         };
     }
 
@@ -3505,8 +3508,30 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             crazy2: !!normalized.crazy2,
             crazyBrightness: normalizeImageBrushCrazyBrightness(normalized.crazyBrightness),
             opacity: normalizeImageBrushOpacity(normalized.opacity),
+            outline: normalizeImageBrushOutline(normalized.outline),
             image: null
         };
+    }
+
+    // Silhouette of the brush image, in its own pixel space. Fewer than three
+    // points cannot describe a shape, so anything shorter is dropped.
+    function normalizeImageBrushOutline(outline) {
+        var points;
+
+        if (!Array.isArray(outline)) {
+            return [];
+        }
+
+        points = outline.map(function(point) {
+            return {
+                x: Number(point && point.x),
+                y: Number(point && point.y)
+            };
+        }).filter(function(point) {
+            return isFinite(point.x) && isFinite(point.y);
+        });
+
+        return points.length >= 3 ? points : [];
     }
 
     function normalizeImageBrushAngle(angle) {
