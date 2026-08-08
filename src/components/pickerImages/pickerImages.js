@@ -83,8 +83,9 @@
         var sizeSlider = document.createElement("input");
         var sizeValue = document.createElement("span");
         var realSizeControl = document.createElement("div");
+        var realSizeToggle = document.createElement("label");
         var realSizeCheckbox = document.createElement("input");
-        var realSizeLabelWrap = document.createElement("div");
+        var realSizeLabelWrap = document.createElement("span");
         var realSizeLabelText = document.createElement("span");
         var realSizeMetricText = document.createElement("span");
         var noneControl = document.createElement("label");
@@ -176,7 +177,11 @@
         sizeControl.appendChild(sizeSlider);
         sizeControl.appendChild(sizeValue);
 
+        // Color row: the mutually exclusive color modes plus Grayscale, which is a color
+        // effect too but stacks on top of them instead of replacing them (hence a checkbox
+        // among radios). "Real Size" used to live here; it now sits with the flip toggles.
         realSizeControl.className = "images-picker-real-size-control";
+        realSizeToggle.className = "images-picker-effect-control images-picker-real-size-toggle";
         realSizeCheckbox.className = "images-picker-real-size-checkbox";
         realSizeCheckbox.type = "checkbox";
         realSizeLabelWrap.className = "images-picker-real-size-texts";
@@ -186,8 +191,8 @@
         realSizeMetricText.textContent = "(-)";
         realSizeLabelWrap.appendChild(realSizeLabelText);
         realSizeLabelWrap.appendChild(realSizeMetricText);
-        realSizeControl.appendChild(realSizeCheckbox);
-        realSizeControl.appendChild(realSizeLabelWrap);
+        realSizeToggle.appendChild(realSizeCheckbox);
+        realSizeToggle.appendChild(realSizeLabelWrap);
 
         noneControl.className = "images-picker-none-control";
         noneRadio.className = "images-picker-none-radio";
@@ -280,17 +285,18 @@
         flipHorizontalControl.appendChild(flipHorizontalCheckbox);
         flipHorizontalControl.appendChild(flipHorizontalLabel);
 
-        grayscaleControl.className = "images-picker-effect-control";
+        grayscaleControl.className = "images-picker-effect-control images-picker-grayscale-control";
         grayscaleCheckbox.className = "images-picker-grayscale-checkbox";
         grayscaleCheckbox.type = "checkbox";
         grayscaleLabel.className = "images-picker-effect-label";
         grayscaleLabel.textContent = "Grayscale";
         grayscaleControl.appendChild(grayscaleCheckbox);
         grayscaleControl.appendChild(grayscaleLabel);
+        realSizeControl.appendChild(grayscaleControl);
 
+        effectsControl.appendChild(realSizeToggle);
         effectsControl.appendChild(flipVerticalControl);
         effectsControl.appendChild(flipHorizontalControl);
-        effectsControl.appendChild(grayscaleControl);
 
         scaleSpeedControl.className = "images-picker-scale-speed-control";
         scaleSpeedLabel.className = "images-picker-scale-speed-label";
@@ -376,6 +382,7 @@
             sizeSlider: sizeSlider,
             sizeValue: sizeValue,
             realSizeControl: realSizeControl,
+            realSizeToggle: realSizeToggle,
             realSizeCheckbox: realSizeCheckbox,
             realSizeLabelWrap: realSizeLabelWrap,
             realSizeLabelText: realSizeLabelText,
@@ -3080,8 +3087,11 @@
         // through untouched instead of rasterizing it onto a canvas: for vector sources
         // (SVG) this is what lets paintBoard.js render crisply at any brush size, since
         // baking it down to a raster here would permanently cap its resolution.
+        // Grayscale is deliberately NOT baked in here: it has to run *after* the color mode
+        // (Solid / Tint / Crazy / Crazy 2), which paintBoard.js only resolves at paint time.
+        // Baking it now would just be overwritten by the tint. Only the flips are baked.
         originalDataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
-        hasEffects = !!(component.flipVertical || component.flipHorizontal || component.grayscale);
+        hasEffects = !!(component.flipVertical || component.flipHorizontal);
 
         if (originalDataUrl && !hasEffects) {
             onImageSelected({
@@ -3116,7 +3126,9 @@
         }
 
         context.clearRect(0, 0, w, h);
-        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, w, h);
+        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, w, h, {
+            skipGrayscale: true
+        });
 
         onImageSelected({
             dataUrl: canvas.toDataURL("image/png"),
@@ -3161,7 +3173,7 @@
         });
     }
 
-    function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height) {
+    function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height, options) {
         var sourceX = 0;
         var sourceY = Number(rect.top || 0);
         var sourceW = Number(rect.w || 0);
@@ -3170,13 +3182,16 @@
         var drawY = y;
         var drawW = width;
         var drawH = height;
+        var skipGrayscale = !!(options && options.skipGrayscale);
 
         context.save();
 
         // The preview shows the brush as it will be stamped, opacity included.
         context.globalAlpha = normalizeOpacity(component.opacity, DEFAULTS) / 100;
 
-        if (component.grayscale) {
+        // Callers that bake the brush source pass skipGrayscale: the gray pass belongs at
+        // paint time, on top of the color mode. Preview and drag asset do want it here.
+        if (component.grayscale && !skipGrayscale) {
             context.filter = "grayscale(1)";
         }
 

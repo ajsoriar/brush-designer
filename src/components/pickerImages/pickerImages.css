@@ -98,7 +98,7 @@
     color: #222;
     display: flex;
     gap: 8px;
-    height: 32px;
+    height: 30px;
     padding: 0 12px;
     user-select: none;
     width: 100%;
@@ -267,7 +267,7 @@
     color: #222;
     display: flex;
     gap: 12px;
-    height: 30px;
+    height: 32px;
     padding: 0 12px;
     user-select: none;
     width: 100%;
@@ -278,6 +278,13 @@
     cursor: pointer;
     display: inline-flex;
     gap: 5px;
+}
+
+/* Grayscale rides along with the color-mode radios but is not one of them: the
+   divider keeps it readable as an independent toggle inside that group. */
+.images-picker-grayscale-control {
+    border-left: 1px solid #cfcfcf;
+    padding-left: 10px;
 }
 
 .images-picker-effect-label {

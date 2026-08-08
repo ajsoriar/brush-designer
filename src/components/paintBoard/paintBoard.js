@@ -6687,6 +6687,7 @@
         var tintKeepShading = !!(brush && brush.tintKeepShading);
         var crazy = !!(brush && brush.crazy);
         var crazy2 = !!(brush && brush.crazy2);
+        var grayscale = !!(brush && brush.grayscale);
         var paintColor = crazy || crazy2 ?
             (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) :
             getCurrentPaintColor(board);
@@ -6717,6 +6718,14 @@
 
             board.context.save();
             board.context.globalAlpha = opacity / 100;
+
+            // Grayscale complements the color mode instead of replacing it, so it runs last:
+            // the filter desaturates whatever sourceImage the tint branch above produced.
+            // Doing it on the destination draw also keeps SVG brushes crisp at any size,
+            // since it never forces the source through an intermediate raster.
+            if (grayscale) {
+                board.context.filter = "grayscale(1)";
+            }
 
             if (angle !== 0) {
                 board.context.translate(x, y);
