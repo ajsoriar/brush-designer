@@ -46,14 +46,14 @@
         return target;
     }
 
-    function SimpleColorPicker(options) {
+    function CrazyColorPicker(options) {
         var config = extend(extend({}, DEFAULTS), options || {});
         config.color = extend(extend({}, DEFAULTS.color), config.color || {});
         config.padding = normalizePadding(config.padding);
         config.resizePolicy = normalizeResizePolicy(config.resizePolicy);
         config.hasCustomColors = !!config.colors;
         config.baseColor = extend({}, config.color);
-        var pickerId = config.id || ("simple-color-picker-" + Date.now());
+        var pickerId = config.id || ("crazy-color-picker-" + Date.now());
         var container = getContainer(config.containerId);
         var element = document.createElement("div");
         var active = document.createElement("div");
@@ -64,16 +64,16 @@
         var picker;
 
         element.id = pickerId;
-        element.className = "simple-color-picker";
+        element.className = "crazy-color-picker";
         element.style.backgroundColor = config.bgColor;
         element.style.color = config.textColor;
         element.style.padding = getPaddingCss(config);
 
-        active.className = "simple-color-picker-active";
-        preview.className = "simple-color-picker-preview";
-        value.className = "simple-color-picker-value";
+        active.className = "crazy-color-picker-active";
+        preview.className = "crazy-color-picker-preview";
+        value.className = "crazy-color-picker-value";
 
-        grid.className = "simple-color-picker-grid";
+        grid.className = "crazy-color-picker-grid";
         grid.style.gridTemplateColumns = "repeat(" + config.columns + ", " + config.color.defaultWidth + "px)";
         grid.style.gap = config.colorGap + "px";
 
@@ -318,7 +318,7 @@
 
         if (!containerId) {
             container = document.createElement("div");
-            container.id = "simple-color-picker-container-" + Date.now();
+            container.id = "crazy-color-picker-container-" + Date.now();
             document.body.appendChild(container);
             return container;
         }
@@ -326,7 +326,7 @@
         container = document.getElementById(containerId);
 
         if (!container) {
-            throw new Error("SimpleColorPicker container not found: " + containerId);
+            throw new Error("CrazyColorPicker container not found: " + containerId);
         }
 
         return container;
@@ -340,7 +340,7 @@
             var button = document.createElement("button");
 
             button.type = "button";
-            button.className = "simple-color-picker-cell";
+            button.className = "crazy-color-picker-cell";
             button.style.backgroundColor = color;
             button.style.width = config.color.defaultWidth + "px";
             button.style.height = config.color.defaultHeight + "px";
@@ -361,9 +361,9 @@
     }
 
     function setActiveColor(picker, color, config, silent) {
-        var cells = picker.gridElement.querySelectorAll(".simple-color-picker-cell");
-        var preview = picker.element.querySelector(".simple-color-picker-preview");
-        var value = picker.element.querySelector(".simple-color-picker-value");
+        var cells = picker.gridElement.querySelectorAll(".crazy-color-picker-cell");
+        var preview = picker.element.querySelector(".crazy-color-picker-preview");
+        var value = picker.element.querySelector(".crazy-color-picker-value");
         var normalizedColor = String(color || "").toLowerCase();
 
         picker.activeColor = color;
@@ -372,9 +372,9 @@
 
         Array.prototype.forEach.call(cells, function(cell) {
             if (String(cell.getAttribute("data-color") || "").toLowerCase() === normalizedColor) {
-                cell.className = "simple-color-picker-cell simple-color-picker-cell-active";
+                cell.className = "crazy-color-picker-cell crazy-color-picker-cell-active";
             } else {
-                cell.className = "simple-color-picker-cell";
+                cell.className = "crazy-color-picker-cell";
             }
         });
 
@@ -556,7 +556,7 @@
         }
     }
 
-    global.SimpleColorPicker = SimpleColorPicker;
-    global.simpleColorPicker = SimpleColorPicker;
+    global.CrazyColorPicker = CrazyColorPicker;
+    global.crazyColorPicker = CrazyColorPicker;
 
 }(window));

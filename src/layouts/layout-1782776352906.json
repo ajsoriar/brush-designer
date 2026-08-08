@@ -11,9 +11,9 @@
             "h": 364
         },
         {
-            "id": "simple-color-picker-window",
-            "windowId": "simple-color-picker",
-            "title": "Simple Color Picker",
+            "id": "crazy-color-picker-window",
+            "windowId": "crazy-color-picker",
+            "title": "Crazy Color Picker",
             "x": 243,
             "y": 105,
             "w": 224,

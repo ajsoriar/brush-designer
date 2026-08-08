@@ -10426,8 +10426,8 @@
             return board.crazyPickerPaintColor;
         }
 
-        colorPickerApi = global.SimpleColorPickerApi ||
-            (global.AppOpenWindows && global.AppOpenWindows.getSimpleColorPickerApi && global.AppOpenWindows.getSimpleColorPickerApi());
+        colorPickerApi = global.CrazyColorPickerApi ||
+            (global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi && global.AppOpenWindows.getCrazyColorPickerApi());
 
         if (algorithm === "picker-vertical" && colorPickerApi && colorPickerApi.getNextColorDown) {
             color = colorPickerApi.getNextColorDown({

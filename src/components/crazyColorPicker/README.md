@@ -1,16 +1,16 @@
-# SimpleColorPicker
+# CrazyColorPicker
 
 Componente sencillo para seleccionar un color desde una rejilla configurable.
 
 ## Uso
 
 ```html
-<link rel="stylesheet" href="../src/components/simpleColorPicker/simpleColorPicker.css">
-<script src="../src/components/simpleColorPicker/simpleColorPicker.js"></script>
+<link rel="stylesheet" href="../src/components/crazyColorPicker/crazyColorPicker.css">
+<script src="../src/components/crazyColorPicker/crazyColorPicker.js"></script>
 ```
 
 ```js
-var picker = SimpleColorPicker({
+var picker = CrazyColorPicker({
     containerId: "color-picker-window-content",
     columns: 10,
     rows: 4,
@@ -32,7 +32,7 @@ var width = picker.getWidth();
 var height = picker.getHeight();
 ```
 
-Tambien queda disponible como `simpleColorPicker(...)`.
+Tambien queda disponible como `crazyColorPicker(...)`.
 
 ## Opciones
 

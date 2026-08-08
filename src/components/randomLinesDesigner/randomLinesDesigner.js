@@ -418,7 +418,7 @@
                 if (typeof api.applySetup === "function") {
                     api.applySetup("random-lines-crazy");
                 }
-                selectSimpleColorPickerFirstColumnCenterColor();
+                selectCrazyColorPickerFirstColumnCenterColor();
             }
             return;
         }
@@ -436,8 +436,8 @@
         }
     };
 
-    function selectSimpleColorPickerFirstColumnCenterColor() {
-        var api = global.SimpleColorPickerApi;
+    function selectCrazyColorPickerFirstColumnCenterColor() {
+        var api = global.CrazyColorPickerApi;
 
         if (api && typeof api.selectFirstColumnCenterColor === "function") {
             api.selectFirstColumnCenterColor();

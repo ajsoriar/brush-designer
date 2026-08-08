@@ -1301,8 +1301,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         });
     }
 
-    function openSimpleColorPickerWindow() {
-        var existingWindow = WindowsManager.getWindowByWindowId("simple-color-picker");
+    function openCrazyColorPickerWindow() {
+        var existingWindow = WindowsManager.getWindowByWindowId("crazy-color-picker");
 
         if (existingWindow) {
             WindowsManager.bringToFront(existingWindow);
@@ -1314,9 +1314,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var windowFrameWidth = 16;
         var windowFrameHeight = 36;
         var pickerWindow = WindowsManager.create({
-            id: "simple-color-picker-window",
-            windowId: "simple-color-picker",
-            title: "Simple Color Picker",
+            id: "crazy-color-picker-window",
+            windowId: "crazy-color-picker",
+            title: "Crazy Color Picker",
             type: "TOOL",
             x: Math.max(0, global.innerWidth - 286),
             y: 468,
@@ -1333,7 +1333,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             },
             scrollBarX: false,
             scrollBarY: false,
-            contentId: "simple-color-picker-window-content",
+            contentId: "crazy-color-picker-window-content",
             onResize: function(width, height) {
                 if (appColorPicker && appColorPicker.resizeTo) {
                     appColorPicker.resizeTo(width, height);
@@ -1349,8 +1349,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             }
         });
 
-        appColorPicker = SimpleColorPicker({
-            id: "app-simple-color-picker",
+        appColorPicker = CrazyColorPicker({
+            id: "app-crazy-color-picker",
             containerId: pickerWindow.contentId,
             columns: 15,
             rows: 10,
@@ -1896,9 +1896,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         };
     }
 
-    function getSimpleColorPickerApi() {
+    function getCrazyColorPickerApi() {
         return {
-            open: openSimpleColorPickerWindow,
+            open: openCrazyColorPickerWindow,
             getInstance: function() {
                 return appColorPicker;
             },
@@ -1913,7 +1913,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             },
             selectFirstColumnCenterColor: function(silent) {
                 if (!appColorPicker) {
-                    openSimpleColorPickerWindow();
+                    openCrazyColorPickerWindow();
                 }
 
                 return appColorPicker && appColorPicker.selectFirstColumnCenterColor ? appColorPicker.selectFirstColumnCenterColor(silent) : null;
@@ -3612,7 +3612,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 }
             }
 
-            selectSimpleColorPickerFirstColumnCenterColor();
+            selectCrazyColorPickerFirstColumnCenterColor();
             return;
         }
 
@@ -3629,8 +3629,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
     }
 
-    function selectSimpleColorPickerFirstColumnCenterColor() {
-        var api = global.SimpleColorPickerApi;
+    function selectCrazyColorPickerFirstColumnCenterColor() {
+        var api = global.CrazyColorPickerApi;
 
         if (api && typeof api.selectFirstColumnCenterColor === "function") {
             api.selectFirstColumnCenterColor();
@@ -4575,7 +4575,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openPatternsViewWindow: openPatternsViewWindow,
         openGradientPanelWindow: openGradientPanelWindow,
         openBrushEditorOutputsWindow: openBrushEditorOutputsWindow,
-        openSimpleColorPickerWindow: openSimpleColorPickerWindow,
+        openCrazyColorPickerWindow: openCrazyColorPickerWindow,
         openBigColorPickerWindow: openBigColorPickerWindow,
         openResizeImageWindow: openResizeImageWindow,
         openBrightnessContrastWindow: openBrightnessContrastWindow,
@@ -4584,7 +4584,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openLinesDesignerWindow: openLinesDesignerWindow,
         setSimpleLineWidthPickerWidth: setSimpleLineWidthPickerWidth,
         setLinesDesignerWidth: setLinesDesignerWidth,
-        getSimpleColorPickerApi: getSimpleColorPickerApi,
+        getCrazyColorPickerApi: getCrazyColorPickerApi,
         getSimpleLineWidthPickerApi: getSimpleLineWidthPickerApi,
         getSimpleBrushWidthPickerApi: getSimpleBrushWidthPickerApi,
         getLinesDesignerApi: getLinesDesignerApi,

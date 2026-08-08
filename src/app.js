@@ -137,7 +137,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
         initPaintBoardContextMenu();
         initForegroundBackgroundColorsComponent();
         global.AppOpenWindows.openBrushEditorOutputsWindow();
-        global.AppOpenWindows.openSimpleColorPickerWindow();
+        global.AppOpenWindows.openCrazyColorPickerWindow();
         global.AppOpenWindows.openSimpleLineWidthPickerWindow();
         global.AppOpenWindows.openSimpleBrushWidthPickerWindow();
         global.AppOpenWindows.openPaintToolsWindow();
@@ -598,13 +598,13 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     function applyCrazyPresetAcrossTools() {
         var randomLinesBrush;
         var randomLinesDesigner;
-        var simpleColorPickerApi;
+        var crazyColorPickerApi;
 
-        simpleColorPickerApi = global.AppOpenWindows && global.AppOpenWindows.getSimpleColorPickerApi ?
-            global.AppOpenWindows.getSimpleColorPickerApi() :
+        crazyColorPickerApi = global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi ?
+            global.AppOpenWindows.getCrazyColorPickerApi() :
             null;
-        if (simpleColorPickerApi && typeof simpleColorPickerApi.selectFirstColumnCenterColor === "function") {
-            simpleColorPickerApi.selectFirstColumnCenterColor();
+        if (crazyColorPickerApi && typeof crazyColorPickerApi.selectFirstColumnCenterColor === "function") {
+            crazyColorPickerApi.selectFirstColumnCenterColor();
         }
 
         randomLinesBrush = Object.assign({}, global.App.memory.currentRandomLinesBrush || {});
@@ -956,7 +956,7 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                 openImagesPicker: global.AppOpenWindows.openImagesPickerWindow,
                 openHarmonograph: global.AppOpenWindows.openHarmonographWindow,
                 openEyes: global.Eyes && global.Eyes.open,
-                openColorPicker: global.AppOpenWindows.openSimpleColorPickerWindow,
+                openColorPicker: global.AppOpenWindows.openCrazyColorPickerWindow,
                 openBigColorPicker: global.AppOpenWindows.openBigColorPickerWindow,
                 openLineWidthPicker: global.AppOpenWindows.openSimpleLineWidthPickerWindow,
                 openBrushWidthPicker: global.AppOpenWindows.openSimpleBrushWidthPickerWindow,
@@ -2185,13 +2185,13 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
     global.openPatternsViewWindow = global.AppOpenWindows.openPatternsViewWindow;
     global.openGradientPanelWindow = global.AppOpenWindows.openGradientPanelWindow;
     global.openBrushEditorOutputsWindow = global.AppOpenWindows.openBrushEditorOutputsWindow;
-    global.openSimpleColorPickerWindow = global.AppOpenWindows.openSimpleColorPickerWindow;
+    global.openCrazyColorPickerWindow = global.AppOpenWindows.openCrazyColorPickerWindow;
     global.openBigColorPickerWindow = global.AppOpenWindows.openBigColorPickerWindow;
     global.openBrightnessContrastWindow = global.AppOpenWindows.openBrightnessContrastWindow;
     global.openSimpleLineWidthPickerWindow = global.AppOpenWindows.openSimpleLineWidthPickerWindow;
     global.openSimpleBrushWidthPickerWindow = global.AppOpenWindows.openSimpleBrushWidthPickerWindow;
     global.openLinesDesignerWindow = global.AppOpenWindows.openLinesDesignerWindow;
-    global.SimpleColorPickerApi = global.AppOpenWindows.getSimpleColorPickerApi();
+    global.CrazyColorPickerApi = global.AppOpenWindows.getCrazyColorPickerApi();
     global.SimpleLineWidthPickerApi = global.AppOpenWindows.getSimpleLineWidthPickerApi();
     global.SimpleBrushWidthPickerApi = global.AppOpenWindows.getSimpleBrushWidthPickerApi();
     global.LinesDesignerApi = global.AppOpenWindows.getLinesDesignerApi();

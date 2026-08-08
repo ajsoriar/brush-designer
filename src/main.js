@@ -14,7 +14,7 @@ import "./components/paintBoard/paintBoard.css";
 import "./components/virtualLine/virtualLine.css";
 import "./components/boardRules/boardRules.css";
 import "./components/paintTools/paintTools.css";
-import "./components/simpleColorPicker/simpleColorPicker.css";
+import "./components/crazyColorPicker/crazyColorPicker.css";
 import "./components/simpleLineWidthPicker/simpleLineWidthPicker.css";
 import "./components/simpleBrushWidthPicker/simpleBrushWidthPicker.css";
 import "./components/windowsManager/windowsManager.css";
@@ -85,7 +85,7 @@ await import("./components/paintBoard/imageTransforms/warpTransformAlgorithms.js
 await import("./components/paintBoard/imageTransforms/imageTransformRegistry.js");
 await import("./components/paintBoard/paintBoard.js");
 await import("./components/paintTools/paintTools.js");
-await import("./components/simpleColorPicker/simpleColorPicker.js");
+await import("./components/crazyColorPicker/crazyColorPicker.js");
 await import("./components/simpleLineWidthPicker/simpleLineWidthPicker.js");
 await import("./components/simpleBrushWidthPicker/simpleBrushWidthPicker.js");
 await import("./components/windowsManager/windowsManager.js");
