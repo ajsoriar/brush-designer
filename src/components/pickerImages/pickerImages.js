@@ -82,7 +82,11 @@
         var sizeLabel = document.createElement("span");
         var sizeSlider = document.createElement("input");
         var sizeValue = document.createElement("span");
-        var realSizeControl = document.createElement("div");
+        var sizeSectionTitle = document.createElement("div");
+        var colorSectionTitle = document.createElement("div");
+        var rotationSectionTitle = document.createElement("div");
+        var colorModeControl = document.createElement("div");
+        var realSizeRow = document.createElement("div");
         var realSizeToggle = document.createElement("label");
         var realSizeCheckbox = document.createElement("input");
         var realSizeLabelWrap = document.createElement("span");
@@ -144,6 +148,7 @@
         var bodyPlaceholder = document.createElement("div");
         var componentId = config.id || ("images-picker-" + Date.now());
         var colorModeGroupName = componentId + "-color-mode";
+        var mountedRows;
         var component;
 
         element.id = componentId;
@@ -181,10 +186,21 @@
         // The hint wraps onto its own line right under the slider it describes.
         sizeControl.appendChild(sizeHint);
 
+        sizeSectionTitle.className = "images-picker-section-title";
+        sizeSectionTitle.textContent = "Size";
+        colorSectionTitle.className = "images-picker-section-title";
+        colorSectionTitle.textContent = "Color";
+        rotationSectionTitle.className = "images-picker-section-title";
+        rotationSectionTitle.textContent = "Rotation";
+
         // Color row: the mutually exclusive color modes plus Grayscale, which is a color
         // effect too but stacks on top of them instead of replacing them (hence a checkbox
-        // among radios). "Real Size" used to live here; it now sits with the flip toggles.
-        realSizeControl.className = "images-picker-real-size-control";
+        // among radios).
+        colorModeControl.className = "images-picker-color-mode-control";
+
+        // Real Size belongs with the Size slider: it makes both that slider and Scaling
+        // speed inert, since paintBoard.js then stamps at the source's native dimensions.
+        realSizeRow.className = "images-picker-effects-control";
         realSizeToggle.className = "images-picker-effect-control images-picker-real-size-toggle";
         realSizeCheckbox.className = "images-picker-real-size-checkbox";
         realSizeCheckbox.type = "checkbox";
@@ -197,6 +213,7 @@
         realSizeLabelWrap.appendChild(realSizeMetricText);
         realSizeToggle.appendChild(realSizeCheckbox);
         realSizeToggle.appendChild(realSizeLabelWrap);
+        realSizeRow.appendChild(realSizeToggle);
 
         noneControl.className = "images-picker-none-control";
         noneRadio.className = "images-picker-none-radio";
@@ -206,7 +223,7 @@
         noneLabelText.textContent = "None";
         noneControl.appendChild(noneRadio);
         noneControl.appendChild(noneLabelText);
-        realSizeControl.appendChild(noneControl);
+        colorModeControl.appendChild(noneControl);
 
         colorizeControl.className = "images-picker-colorize-control";
         colorizeCheckbox.className = "images-picker-colorize-checkbox";
@@ -225,11 +242,11 @@
         colorizeSwatch.className = "images-picker-colorize-swatch";
         colorizeControl.appendChild(colorizeCheckbox);
         colorizeControl.appendChild(colorizeLabelText);
-        realSizeControl.appendChild(colorizeControl);
+        colorModeControl.appendChild(colorizeControl);
         tintControl.appendChild(tintCheckbox);
         tintControl.appendChild(tintLabelText);
         tintControl.appendChild(colorizeSwatch);
-        realSizeControl.appendChild(tintControl);
+        colorModeControl.appendChild(tintControl);
 
         crazyControl.className = "images-picker-crazy-control";
         crazyCheckbox.className = "images-picker-crazy-checkbox";
@@ -239,7 +256,7 @@
         crazyLabelText.textContent = "Crazy";
         crazyControl.appendChild(crazyCheckbox);
         crazyControl.appendChild(crazyLabelText);
-        realSizeControl.appendChild(crazyControl);
+        colorModeControl.appendChild(crazyControl);
 
         crazy2Control.className = "images-picker-crazy-control";
         crazy2Checkbox.className = "images-picker-crazy-checkbox";
@@ -249,7 +266,7 @@
         crazy2LabelText.textContent = "Crazy 2";
         crazy2Control.appendChild(crazy2Checkbox);
         crazy2Control.appendChild(crazy2LabelText);
-        realSizeControl.appendChild(crazy2Control);
+        colorModeControl.appendChild(crazy2Control);
 
         crazyBrightnessControl.className = "images-picker-crazy-brightness-control";
         crazyBrightnessLabel.className = "images-picker-crazy-brightness-label";
@@ -293,11 +310,10 @@
         grayscaleLabel.textContent = "Grayscale";
         grayscaleControl.appendChild(grayscaleCheckbox);
         grayscaleControl.appendChild(grayscaleLabel);
-        realSizeControl.appendChild(grayscaleControl);
+        colorModeControl.appendChild(grayscaleControl);
 
-        effectsControl.appendChild(realSizeToggle);
-        effectsControl.appendChild(flipVerticalControl);
         effectsControl.appendChild(flipHorizontalControl);
+        effectsControl.appendChild(flipVerticalControl);
 
         scaleSpeedControl.className = "images-picker-scale-speed-control";
         scaleSpeedLabel.className = "images-picker-scale-speed-label";
@@ -371,6 +387,27 @@
         bodyPlaceholder.className = "images-picker-body-placeholder";
         element.appendChild(bodyPlaceholder);
 
+        // Panel layout, top to bottom. Controls are grouped by what they act on, and
+        // coupled controls stay adjacent: Real Size neutralizes Size and Scaling speed,
+        // Crazy Brightness only shows for the two Crazy modes, Rotation speed only does
+        // anything while Angle's "auto" is on. Mounting and teardown both walk this list
+        // so a row can never be added to one and forgotten in the other.
+        mountedRows = [
+            sizeSectionTitle,
+            sizeControl,
+            realSizeRow,
+            scaleSpeedControl,
+            colorSectionTitle,
+            opacityControl,
+            colorModeControl,
+            crazyBrightnessControl,
+            rotationSectionTitle,
+            effectsControl,
+            angleControl,
+            rotateSpeedControl,
+            preview
+        ];
+
         component = {
             id: componentId,
             element: element,
@@ -382,7 +419,8 @@
             sizeControl: sizeControl,
             sizeSlider: sizeSlider,
             sizeValue: sizeValue,
-            realSizeControl: realSizeControl,
+            colorModeControl: colorModeControl,
+            realSizeRow: realSizeRow,
             realSizeToggle: realSizeToggle,
             realSizeCheckbox: realSizeCheckbox,
             realSizeLabelWrap: realSizeLabelWrap,
@@ -556,33 +594,11 @@
                 if (component.bodyTabs && component.bodyTabs.destroy) {
                     component.bodyTabs.destroy();
                 }
-                if (opacityControl.parentNode) {
-                    opacityControl.parentNode.removeChild(opacityControl);
-                }
-                if (sizeControl.parentNode) {
-                    sizeControl.parentNode.removeChild(sizeControl);
-                }
-                if (realSizeControl.parentNode) {
-                    realSizeControl.parentNode.removeChild(realSizeControl);
-                }
-                if (crazyBrightnessControl.parentNode) {
-                    crazyBrightnessControl.parentNode.removeChild(crazyBrightnessControl);
-                }
-                if (effectsControl.parentNode) {
-                    effectsControl.parentNode.removeChild(effectsControl);
-                }
-                if (scaleSpeedControl.parentNode) {
-                    scaleSpeedControl.parentNode.removeChild(scaleSpeedControl);
-                }
-                if (angleControl.parentNode) {
-                    angleControl.parentNode.removeChild(angleControl);
-                }
-                if (rotateSpeedControl.parentNode) {
-                    rotateSpeedControl.parentNode.removeChild(rotateSpeedControl);
-                }
-                if (preview.parentNode) {
-                    preview.parentNode.removeChild(preview);
-                }
+                mountedRows.forEach(function(row) {
+                    if (row.parentNode) {
+                        row.parentNode.removeChild(row);
+                    }
+                });
                 if (element.parentNode) {
                     element.parentNode.removeChild(element);
                 }
@@ -687,15 +703,9 @@
             setAutoRotateSpeed(component, config, rotateSpeedSlider.value);
         });
 
-        container.appendChild(opacityControl);
-        container.appendChild(sizeControl);
-        container.appendChild(realSizeControl);
-        container.appendChild(crazyBrightnessControl);
-        container.appendChild(effectsControl);
-        container.appendChild(scaleSpeedControl);
-        container.appendChild(angleControl);
-        container.appendChild(rotateSpeedControl);
-        container.appendChild(preview);
+        mountedRows.forEach(function(row) {
+            container.appendChild(row);
+        });
         container.appendChild(element);
 
         initImageContextMenu(component, config);

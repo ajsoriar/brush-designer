@@ -2436,9 +2436,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         // The Size row carries the resize hint on a second line.
         var pickerSizeControlHeight = 58;
         var pickerOpacityControlHeight = 34;
+        // Three group headers (Size / Color / Rotation) plus the Real Size row that the
+        // Size group gained when it stopped sharing a row with the flip toggles.
+        var pickerGroupingHeight = 89;
         var pickerPreviewHeight = 154;
         var pickerContentHeight = pickerHeight + pickerPreviewHeight +
-            pickerSizeControlHeight + pickerOpacityControlHeight;
+            pickerSizeControlHeight + pickerOpacityControlHeight + pickerGroupingHeight;
         var selectedImageBrush = getCurrentImageBrush();
         var selectedImageBrushScaleSpeed = getCurrentImageBrushScaleSpeed();
         var pickerWindow;
