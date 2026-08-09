@@ -118,6 +118,9 @@
         sampleAllLayers: true,
         mode: DEFAULT_MAGIC_WAND_MODE
     };
+    var currentInkDropperOptions = {
+        sampleAllLayers: true
+    };
     var MAGIC_WAND_MAX_DISTANCE = Math.sqrt(4 * 255 * 255);
     var MAGIC_WAND_MAX_LAB_DISTANCE = 100;
     var SELECTION_SVG_ITERATION_LIMIT = 1000;
@@ -297,6 +300,13 @@
         },
         getBucketOptions: function() {
             return copyMagicWandOptions(currentBucketOptions);
+        },
+        setInkDropperSampleAllLayers: function(sampleAllLayers) {
+            currentInkDropperOptions.sampleAllLayers = !!sampleAllLayers;
+            return currentInkDropperOptions.sampleAllLayers;
+        },
+        getInkDropperSampleAllLayers: function() {
+            return currentInkDropperOptions.sampleAllLayers;
         }
     };
 
@@ -5766,10 +5776,27 @@
 
     function inkDropperPointerEvent(board, event) {
         var point = getPointerPosition(board, event);
-        var imageData = board.context.getImageData(point.x, point.y, 1, 1);
+        var imageData = getInkDropperImageData(board, point);
         var color = pixelDataToHex(imageData.data);
 
         notifyInkDropperColorSelected(color, board, point);
+    }
+
+    // Samples what the user actually sees: the composite of every visible layer,
+    // unless the tool has been switched to active-layer-only sampling.
+    function getInkDropperImageData(board, point) {
+        var sourceCanvas;
+        var sourceContext;
+
+        if (currentInkDropperOptions.sampleAllLayers) {
+            sourceCanvas = composeVisibleLayers(board, board.canvas.width, board.canvas.height);
+            sourceContext = sourceCanvas && getReadableCanvasContext(sourceCanvas);
+            if (sourceContext) {
+                return sourceContext.getImageData(point.x, point.y, 1, 1);
+            }
+        }
+
+        return board.context.getImageData(point.x, point.y, 1, 1);
     }
 
     function magicWandPointerEvent(board, event) {
@@ -5852,7 +5879,7 @@
         var sourceContext;
 
         if (options && options.sampleAllLayers) {
-            sourceCanvas = composeVisibleLayersForMagicWand(board, width, height);
+            sourceCanvas = composeVisibleLayers(board, width, height);
             sourceContext = sourceCanvas && getReadableCanvasContext(sourceCanvas);
             if (sourceContext) {
                 return sourceContext.getImageData(0, 0, width, height);
@@ -5862,7 +5889,7 @@
         return board.context.getImageData(0, 0, width, height);
     }
 
-    function composeVisibleLayersForMagicWand(board, width, height) {
+    function composeVisibleLayers(board, width, height) {
         var doc;
         var compositeCanvas;
         var compositeContext;
@@ -5878,11 +5905,11 @@
         }
 
         doc = (board.layersElement && board.layersElement.ownerDocument) || document;
-        compositeCanvas = board.magicWandSampleCanvas;
+        compositeCanvas = board.visibleLayersSampleCanvas;
 
         if (!compositeCanvas) {
             compositeCanvas = doc.createElement("canvas");
-            board.magicWandSampleCanvas = compositeCanvas;
+            board.visibleLayersSampleCanvas = compositeCanvas;
         }
 
         if (compositeCanvas.width !== width) {
