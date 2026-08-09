@@ -589,10 +589,35 @@ const layoutModules = import.meta.glob("./layouts/*.json", { eager: true });
                 global.App.memory.rainbowCrazyLoop = options.loop;
                 global.App.memory.rainbowCrazyAround = options.around;
                 global.App.memory.rainbowCrazyAroundSize = options.aroundSize;
+                syncCrazyAroundPreview(options);
                 syncRandomLinesColorModeFromCrazyOptions(options);
             }
         });
         global.ToolsCrazyOptionsApi = toolsCrazyOptionsComponent;
+        syncCrazyAroundPreview(toolsCrazyOptionsComponent.getOptions());
+    }
+
+    function syncCrazyAroundPreview(options) {
+        var crazyColorPickerApi = global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi ?
+            global.AppOpenWindows.getCrazyColorPickerApi() :
+            null;
+        var axis;
+
+        if (!crazyColorPickerApi) {
+            return;
+        }
+
+        if (!options || !options.around) {
+            if (typeof crazyColorPickerApi.clearPreviewRange === "function") {
+                crazyColorPickerApi.clearPreviewRange();
+            }
+            return;
+        }
+
+        axis = options.algorithm === "picker-vertical" ? "vertical" : "horizontal";
+        if (typeof crazyColorPickerApi.previewRange === "function") {
+            crazyColorPickerApi.previewRange(options.aroundSize, axis);
+        }
     }
 
     function applyCrazyPresetAcrossTools() {

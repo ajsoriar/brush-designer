@@ -1911,6 +1911,14 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             getNextColorDown: function(options) {
                 return appColorPicker && appColorPicker.getNextColorDown ? appColorPicker.getNextColorDown(options) : null;
             },
+            getRandomAroundColor: function(options) {
+                return appColorPicker && appColorPicker.getRandomAroundColor ? appColorPicker.getRandomAroundColor(options) : null;
+            },
+            getAroundColors: function(options) {
+                return appColorPicker && appColorPicker.getAroundColors ? appColorPicker.getAroundColors(options) : [];
+            },
+            previewRange: previewCrazyColorPickerRange,
+            clearPreviewRange: clearCrazyColorPickerPreviewRange,
             selectFirstColumnCenterColor: function(silent) {
                 if (!appColorPicker) {
                     openCrazyColorPickerWindow();
@@ -1919,6 +1927,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 return appColorPicker && appColorPicker.selectFirstColumnCenterColor ? appColorPicker.selectFirstColumnCenterColor(silent) : null;
             }
         };
+    }
+
+    function previewCrazyColorPickerRange(size, axis) {
+        return appColorPicker && appColorPicker.previewRange ? appColorPicker.previewRange(size, axis) : null;
+    }
+
+    function clearCrazyColorPickerPreviewRange() {
+        if (appColorPicker && appColorPicker.clearPreviewRange) {
+            appColorPicker.clearPreviewRange();
+        }
     }
 
     function setSimpleBrushWidthPickerWidth(brushWidth) {
@@ -4585,6 +4603,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         setSimpleLineWidthPickerWidth: setSimpleLineWidthPickerWidth,
         setLinesDesignerWidth: setLinesDesignerWidth,
         getCrazyColorPickerApi: getCrazyColorPickerApi,
+        previewCrazyColorPickerRange: previewCrazyColorPickerRange,
+        clearCrazyColorPickerPreviewRange: clearCrazyColorPickerPreviewRange,
         getSimpleLineWidthPickerApi: getSimpleLineWidthPickerApi,
         getSimpleBrushWidthPickerApi: getSimpleBrushWidthPickerApi,
         getLinesDesignerApi: getLinesDesignerApi,

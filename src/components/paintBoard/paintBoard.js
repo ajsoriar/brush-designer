@@ -10406,6 +10406,7 @@
     function getCrazyPaintColor(board, options) {
         var algorithm;
         var colorPickerApi;
+        var pickerOptions;
         var color = null;
         var perLine = !!(options && options.perLine);
 
@@ -10414,9 +10415,21 @@
         }
 
         algorithm = global.App.memory.rainbowCrazyAlgorithm || "random";
+        pickerOptions = {
+            jump: !!global.App.memory.rainbowCrazyJump,
+            loop: !!global.App.memory.rainbowCrazyLoop,
+            around: !!global.App.memory.rainbowCrazyAround,
+            aroundSize: global.App.memory.rainbowCrazyAroundSize
+        };
+        colorPickerApi = global.CrazyColorPickerApi ||
+            (global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi && global.AppOpenWindows.getCrazyColorPickerApi());
 
         if (algorithm === "random") {
-            return getRandomPaintColor();
+            if (pickerOptions.around && colorPickerApi && colorPickerApi.getRandomAroundColor) {
+                color = colorPickerApi.getRandomAroundColor(pickerOptions);
+            }
+
+            return color || getRandomPaintColor();
         }
 
         if (!perLine &&
@@ -10426,21 +10439,12 @@
             return board.crazyPickerPaintColor;
         }
 
-        colorPickerApi = global.CrazyColorPickerApi ||
-            (global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi && global.AppOpenWindows.getCrazyColorPickerApi());
-
         if (algorithm === "picker-vertical" && colorPickerApi && colorPickerApi.getNextColorDown) {
-            color = colorPickerApi.getNextColorDown({
-                jump: !!global.App.memory.rainbowCrazyJump,
-                loop: !!global.App.memory.rainbowCrazyLoop
-            });
+            color = colorPickerApi.getNextColorDown(pickerOptions);
         }
 
         if (algorithm === "picker-horizontal" && colorPickerApi && colorPickerApi.getNextColorRight) {
-            color = colorPickerApi.getNextColorRight({
-                jump: !!global.App.memory.rainbowCrazyJump,
-                loop: !!global.App.memory.rainbowCrazyLoop
-            });
+            color = colorPickerApi.getNextColorRight(pickerOptions);
         }
 
         if (color && global.AppOpenWindows && typeof global.AppOpenWindows.setActiveColor === "function") {

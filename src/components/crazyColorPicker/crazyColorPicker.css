@@ -39,7 +39,15 @@
     justify-content: start;
     height: auto;
     min-height: 0;
+    position: relative;
     width: auto;
+}
+
+.crazy-color-picker-range {
+    border: 1px solid #ffffff;
+    box-sizing: border-box;
+    pointer-events: none;
+    position: absolute;
 }
 
 .crazy-color-picker-cell {

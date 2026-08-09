@@ -30,7 +30,8 @@
             active: true,
             algorithm: "picker-horizontal",
             jump: false,
-            loop: true
+            loop: true,
+            around: false
         }
     };
 
@@ -243,7 +244,6 @@
             if (setup === "random-lines-crazy" &&
                     (current.algorithm === "picker-vertical" || current.algorithm === "picker-horizontal")) {
                 resolved.algorithm = current.algorithm;
-                resolved.jump = current.jump;
                 resolved.loop = current.loop;
             }
 

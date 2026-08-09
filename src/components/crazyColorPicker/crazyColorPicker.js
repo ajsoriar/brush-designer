@@ -33,6 +33,9 @@
     };
     var ACTIVE_HEIGHT = 32;
     var COMPONENT_GAP = 8;
+    var DEFAULT_AROUND_SIZE = 3;
+    var PREVIEW_RANGE_SIZES = [3, 5, 7];
+    var PREVIEW_RANGE_OUTSET = 1;
 
     function extend(target, source) {
         var key;
@@ -98,6 +101,18 @@
             getNextColorDown: function(options) {
                 return getNextColorDown(picker, config, options);
             },
+            getRandomAroundColor: function(options) {
+                return getRandomAroundColor(picker, config, options);
+            },
+            getAroundColors: function(options) {
+                return getAroundColors(picker, config, options);
+            },
+            previewRange: function(size, axis) {
+                return previewRange(picker, config, size, axis);
+            },
+            clearPreviewRange: function() {
+                clearPreviewRange(picker);
+            },
             selectFirstColumnCenterColor: function(silent) {
                 return selectFirstColumnCenterColor(picker, config, !!silent);
             },
@@ -141,6 +156,10 @@
 
         if (!picker.colors.length) {
             return null;
+        }
+
+        if (settings.around) {
+            return getNextAroundColor(picker, config, settings, "horizontal");
         }
 
         if (index < 0) {
@@ -208,6 +227,10 @@
             return null;
         }
 
+        if (settings.around) {
+            return getNextAroundColor(picker, config, settings, "vertical");
+        }
+
         if (index < 0) {
             return picker.colors[0];
         }
@@ -265,6 +288,226 @@
         return bottom;
     }
 
+    function getAroundRange(picker, config, size, axis) {
+        var columns = Math.max(1, config.columns);
+        var vertical = axis === "vertical";
+        var step = vertical ? columns : 1;
+        var anchorIndex = getAroundAnchorIndex(picker);
+        var axisStart;
+        var axisCount;
+        var span;
+        var anchorPosition;
+        var startPosition;
+
+        if (!picker.colors.length) {
+            return null;
+        }
+
+        if (anchorIndex < 0) {
+            anchorIndex = 0;
+        }
+
+        if (vertical) {
+            axisStart = anchorIndex % columns;
+            axisCount = Math.floor((getColumnBottomIndex(picker, columns, axisStart) - axisStart) / columns) + 1;
+        } else {
+            axisStart = Math.floor(anchorIndex / columns) * columns;
+            axisCount = Math.min(columns, picker.colors.length - axisStart);
+        }
+
+        span = Math.min(normalizeAroundSize(size), axisCount);
+        anchorPosition = (anchorIndex - axisStart) / step;
+        startPosition = Math.max(0, Math.min(anchorPosition - Math.floor(span / 2), axisCount - span));
+
+        return {
+            axis: vertical ? "vertical" : "horizontal",
+            step: step,
+            span: span,
+            anchor: anchorIndex,
+            start: axisStart + (startPosition * step),
+            end: axisStart + ((startPosition + span - 1) * step)
+        };
+    }
+
+    function getNextAroundColor(picker, config, settings, axis) {
+        var range = getAroundRange(picker, config, settings.aroundSize, axis);
+        var directionKey = axis === "vertical" ? "nextColorDownDirection" : "nextColorRightDirection";
+        var index;
+        var direction;
+
+        if (!range) {
+            return null;
+        }
+
+        index = getActiveColorIndex(picker);
+
+        if (index < range.start || index > range.end || ((index - range.start) % range.step) !== 0) {
+            return trackAroundStep(picker, picker.colors[range.anchor]);
+        }
+
+        if (settings.loop) {
+            direction = picker[directionKey] || 1;
+
+            if (direction > 0) {
+                if (index + range.step <= range.end) {
+                    return trackAroundStep(picker, picker.colors[index + range.step]);
+                }
+
+                picker[directionKey] = -1;
+                return trackAroundStep(picker, picker.colors[Math.max(range.start, index - range.step)]);
+            }
+
+            if (index - range.step >= range.start) {
+                return trackAroundStep(picker, picker.colors[index - range.step]);
+            }
+
+            picker[directionKey] = 1;
+            return trackAroundStep(picker, picker.colors[Math.min(range.end, index + range.step)]);
+        }
+
+        if (index + range.step <= range.end) {
+            return trackAroundStep(picker, picker.colors[index + range.step]);
+        }
+
+        return trackAroundStep(picker, picker.colors[range.start]);
+    }
+
+    function getRandomAroundColor(picker, config, options) {
+        var settings = options || {};
+        var colors = getAroundColors(picker, config, settings);
+
+        if (!colors || !colors.length) {
+            return null;
+        }
+
+        return colors[Math.floor(Math.random() * colors.length)];
+    }
+
+    function getAroundColors(picker, config, options) {
+        var settings = options || {};
+        var range = getAroundRange(picker, config, settings.aroundSize, normalizeAxis(settings.axis));
+
+        return range ? getRangeColors(picker, range) : [];
+    }
+
+    function getRangeColors(picker, range) {
+        var colors = [];
+        var index;
+
+        for (index = range.start; index <= range.end; index += range.step) {
+            colors.push(picker.colors[index]);
+        }
+
+        return colors;
+    }
+
+    // Preview only: a single outlined box around the colors Crazy Around would
+    // walk. It never selects a cell nor swallows clicks, and it is rebuilt from
+    // the stored size/axis whenever the grid is laid out again.
+    function previewRange(picker, config, size, axis) {
+        var normalizedSize = normalizePreviewRangeSize(size);
+
+        if (!normalizedSize) {
+            return null;
+        }
+
+        picker.previewRangeState = {
+            size: normalizedSize,
+            axis: normalizeAxis(axis)
+        };
+
+        return renderPreviewRange(picker, config);
+    }
+
+    function renderPreviewRange(picker, config) {
+        var state = picker.previewRangeState;
+        var range;
+        var box;
+        var element;
+
+        removePreviewRangeElement(picker);
+
+        if (!state) {
+            return null;
+        }
+
+        range = getAroundRange(picker, config, state.size, state.axis);
+
+        if (!range) {
+            return null;
+        }
+
+        box = getRangeBox(config, range);
+        element = document.createElement("div");
+        element.className = "crazy-color-picker-range";
+        element.style.pointerEvents = "none";
+        element.style.left = box.left + "px";
+        element.style.top = box.top + "px";
+        element.style.width = box.width + "px";
+        element.style.height = box.height + "px";
+        picker.gridElement.appendChild(element);
+        picker.previewRangeElement = element;
+
+        return getRangeColors(picker, range);
+    }
+
+    function clearPreviewRange(picker) {
+        picker.previewRangeState = null;
+        removePreviewRangeElement(picker);
+    }
+
+    function removePreviewRangeElement(picker) {
+        if (picker.previewRangeElement && picker.previewRangeElement.parentNode) {
+            picker.previewRangeElement.parentNode.removeChild(picker.previewRangeElement);
+        }
+
+        picker.previewRangeElement = null;
+    }
+
+    function getRangeBox(config, range) {
+        var columns = Math.max(1, config.columns);
+        var cellWidth = config.color.defaultWidth;
+        var cellHeight = config.color.defaultHeight;
+        var gap = config.colorGap;
+        var vertical = range.axis === "vertical";
+        var columnsSpan = vertical ? 1 : range.span;
+        var rowsSpan = vertical ? range.span : 1;
+
+        return {
+            left: ((range.start % columns) * (cellWidth + gap)) - PREVIEW_RANGE_OUTSET,
+            top: (Math.floor(range.start / columns) * (cellHeight + gap)) - PREVIEW_RANGE_OUTSET,
+            width: (columnsSpan * cellWidth) + ((columnsSpan - 1) * gap) + (PREVIEW_RANGE_OUTSET * 2),
+            height: (rowsSpan * cellHeight) + ((rowsSpan - 1) * gap) + (PREVIEW_RANGE_OUTSET * 2)
+        };
+    }
+
+    function normalizePreviewRangeSize(size) {
+        var value = Math.floor(Number(size));
+
+        return PREVIEW_RANGE_SIZES.indexOf(value) >= 0 ? value : null;
+    }
+
+    function normalizeAxis(axis) {
+        return axis === "vertical" ? "vertical" : "horizontal";
+    }
+
+    function trackAroundStep(picker, color) {
+        picker.aroundStepColor = color;
+        return color;
+    }
+
+    function getAroundAnchorIndex(picker) {
+        var index = getColorIndex(picker, picker.aroundAnchorColor);
+
+        return index >= 0 ? index : getActiveColorIndex(picker);
+    }
+
+    function normalizeAroundSize(size) {
+        var value = Math.floor(Number(size));
+
+        return value > 0 ? value : DEFAULT_AROUND_SIZE;
+    }
+
     function selectFirstColumnCenterColor(picker, config, silent) {
         var color = getFirstColumnCenterColor(picker, config);
 
@@ -302,10 +545,18 @@
     }
 
     function getActiveColorIndex(picker) {
+        return getColorIndex(picker, picker.activeColor);
+    }
+
+    function getColorIndex(picker, color) {
         var i;
 
+        if (!color) {
+            return -1;
+        }
+
         for (i = 0; i < picker.colors.length; i++) {
-            if (picker.colors[i] === picker.activeColor) {
+            if (picker.colors[i] === color) {
                 return i;
             }
         }
@@ -365,8 +616,14 @@
         var preview = picker.element.querySelector(".crazy-color-picker-preview");
         var value = picker.element.querySelector(".crazy-color-picker-value");
         var normalizedColor = String(color || "").toLowerCase();
+        var aroundAnchorChanged = color !== picker.aroundStepColor;
 
         picker.activeColor = color;
+
+        if (aroundAnchorChanged) {
+            picker.aroundAnchorColor = color;
+        }
+
         preview.style.backgroundColor = color;
         value.innerHTML = color + "<br>" + getRgbText(color);
 
@@ -377,6 +634,10 @@
                 cell.className = "crazy-color-picker-cell";
             }
         });
+
+        if (aroundAnchorChanged && picker.previewRangeState) {
+            renderPreviewRange(picker, config);
+        }
 
         if (silent) {
             return;
@@ -401,6 +662,7 @@
         }
 
         setActiveColor(picker, picker.activeColor, config, true);
+        renderPreviewRange(picker, config);
     }
 
     function expandTo(picker, config, width, height) {
