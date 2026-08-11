@@ -91,6 +91,10 @@
         REMOVE: "remove"
     };
 
+    // Live boards, so any component can resolve a board from its DOM element
+    // (the ink dropper magnifier needs it to sample the board under the pointer).
+    var liveBoards = [];
+
     var currentPaintToolMode = PAINT_TOOL_MODES.SQUARED_POINTS;
     var currentSelectionToolType = SELECTION_TOOL_TYPES.FREEHAND;
     var currentSelectionBehavior = SELECTION_BEHAVIORS.NORMAL;
@@ -309,6 +313,32 @@
             return currentInkDropperOptions.sampleAllLayers;
         }
     };
+
+    function registerBoard(board) {
+        if (liveBoards.indexOf(board) < 0) {
+            liveBoards.push(board);
+        }
+    }
+
+    function unregisterBoard(board) {
+        var index = liveBoards.indexOf(board);
+
+        if (index >= 0) {
+            liveBoards.splice(index, 1);
+        }
+    }
+
+    function getBoardByElement(element) {
+        var i;
+
+        for (i = 0; i < liveBoards.length; i++) {
+            if (liveBoards[i].element === element) {
+                return liveBoards[i];
+            }
+        }
+
+        return null;
+    }
 
     function isValidPaintToolMode(mode) {
         var key;
@@ -1449,6 +1479,12 @@
             getClipboardCanvas: function() {
                 return getClipboardCanvas(board);
             },
+            samplePixelAt: function(x, y) {
+                return samplePixelAt(board, x, y);
+            },
+            drawSampleRegion: function(targetContext, options) {
+                return drawSampleRegion(board, targetContext, options);
+            },
             fillSelectionWithFrontColor: function() {
                 return fillSelectionWithFrontColor(board);
             },
@@ -1591,6 +1627,7 @@
             global.addEventListener("paint-selection-tool-change", clearSelectionDraftOnSelectionToolChange);
         }
         global.addEventListener("paint-board-zoom-change", refreshSelectionOnZoomChange);
+        registerBoard(board);
 
         return board;
     }
@@ -5788,15 +5825,112 @@
         var sourceCanvas;
         var sourceContext;
 
+        sourceCanvas = getInkDropperSampleCanvas(board);
+        sourceContext = getInkDropperSampleContext(board, sourceCanvas);
+
+        return sourceContext.getImageData(point.x, point.y, 1, 1);
+    }
+
+    function getInkDropperSampleCanvas(board) {
+        var compositeCanvas;
+
         if (currentInkDropperOptions.sampleAllLayers) {
-            sourceCanvas = composeVisibleLayers(board, board.canvas.width, board.canvas.height);
-            sourceContext = sourceCanvas && getReadableCanvasContext(sourceCanvas);
-            if (sourceContext) {
-                return sourceContext.getImageData(point.x, point.y, 1, 1);
+            compositeCanvas = composeVisibleLayers(board, board.canvas.width, board.canvas.height);
+            if (compositeCanvas && getReadableCanvasContext(compositeCanvas)) {
+                return compositeCanvas;
             }
         }
 
-        return board.context.getImageData(point.x, point.y, 1, 1);
+        return board.canvas;
+    }
+
+    function getInkDropperSampleContext(board, sourceCanvas) {
+        return sourceCanvas === board.canvas ?
+            board.context :
+            getReadableCanvasContext(sourceCanvas);
+    }
+
+    function isInsideBoard(board, x, y) {
+        return !!board && !!board.canvas &&
+            Number.isFinite(x) && Number.isFinite(y) &&
+            x >= 0 && y >= 0 &&
+            x < board.canvas.width && y < board.canvas.height;
+    }
+
+    function toSampledPixel(data) {
+        return {
+            r: data[0],
+            g: data[1],
+            b: data[2],
+            a: data[3],
+            hex: pixelDataToHex(data)
+        };
+    }
+
+    // Read-only sampling for previews (the ink dropper magnifier): returns the
+    // very pixel the ink dropper would pick at that board position, so both go
+    // through getInkDropperImageData and honor the sampleAllLayers option.
+    function samplePixelAt(board, x, y) {
+        var pointX = Math.floor(x);
+        var pointY = Math.floor(y);
+
+        if (!isInsideBoard(board, pointX, pointY)) {
+            return null;
+        }
+
+        return toSampledPixel(getInkDropperImageData(board, { x: pointX, y: pointY }).data);
+    }
+
+    // Draws a square region of what the ink dropper samples, scaled to fill the
+    // destination canvas, and reports the pixel at its center. The region is
+    // always odd-sized so that center pixel is the one at x,y. Used by the ink
+    // dropper magnifier lens: one composite serves both the zoom and the color.
+    function drawSampleRegion(board, targetContext, options) {
+        var config = options || {};
+        var size = normalizeSampleRegionSize(config.size);
+        var centerX = Math.floor(config.x);
+        var centerY = Math.floor(config.y);
+        var targetCanvas = targetContext && targetContext.canvas;
+        var half = Math.floor(size / 2);
+        var sourceCanvas;
+        var sourceContext;
+
+        if (!targetCanvas || !targetCanvas.width || !targetCanvas.height ||
+            !isInsideBoard(board, centerX, centerY)) {
+            return null;
+        }
+
+        sourceCanvas = getInkDropperSampleCanvas(board);
+        sourceContext = getInkDropperSampleContext(board, sourceCanvas);
+
+        // A source rectangle reaching past the board edge is clipped together
+        // with its destination, so the center pixel stays centered.
+        targetContext.imageSmoothingEnabled = false;
+        targetContext.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+        targetContext.drawImage(
+            sourceCanvas,
+            centerX - half,
+            centerY - half,
+            size,
+            size,
+            0,
+            0,
+            targetCanvas.width,
+            targetCanvas.height
+        );
+
+        return {
+            x: centerX,
+            y: centerY,
+            size: size,
+            center: toSampledPixel(sourceContext.getImageData(centerX, centerY, 1, 1).data)
+        };
+    }
+
+    function normalizeSampleRegionSize(size) {
+        var normalized = Math.max(1, Math.floor(size) || 1);
+
+        return normalized % 2 === 0 ? normalized + 1 : normalized;
     }
 
     function magicWandPointerEvent(board, event) {
@@ -5889,23 +6023,15 @@
         return board.context.getImageData(0, 0, width, height);
     }
 
+    // Returns a canvas with every visible layer flattened. The canvas is cached
+    // on the board and redrawn on each call, so sampling on every pointer move
+    // (the ink dropper magnifier) does not allocate a board-sized copy per move.
     function composeVisibleLayers(board, width, height) {
-        var doc;
-        var compositeCanvas;
+        var doc = (board.layersElement && board.layersElement.ownerDocument) || document;
+        var manager = global.PaintBoardLayersManager;
+        var compositeCanvas = board.visibleLayersSampleCanvas;
         var compositeContext;
-        var flattenedCanvas;
         var orderedLayers;
-
-        if (global.PaintBoardLayersManager &&
-            global.PaintBoardLayersManager.createFlattenedCanvas) {
-            flattenedCanvas = global.PaintBoardLayersManager.createFlattenedCanvas(board);
-            if (flattenedCanvas) {
-                return flattenedCanvas;
-            }
-        }
-
-        doc = (board.layersElement && board.layersElement.ownerDocument) || document;
-        compositeCanvas = board.visibleLayersSampleCanvas;
 
         if (!compositeCanvas) {
             compositeCanvas = doc.createElement("canvas");
@@ -5922,7 +6048,17 @@
         compositeContext = getReadableCanvasContext(compositeCanvas);
         compositeContext.clearRect(0, 0, width, height);
 
+        // Preferred path: the layers manager owns layer opacity, masks and blend
+        // modes. The loop below is the fallback for boards it cannot handle.
+        if (manager && manager.drawFlattenedLayers &&
+            manager.drawFlattenedLayers(compositeContext, board)) {
+            return compositeCanvas;
+        }
+
         if (!board.layers || !board.layers.length || !board.layersElement) {
+            // Single-canvas board (useLayers: false): what is visible is that
+            // canvas, so the composite is a copy of it rather than empty.
+            compositeContext.drawImage(board.canvas, 0, 0);
             return compositeCanvas;
         }
 
@@ -10970,6 +11106,7 @@
     }
 
     function destroy(board, paintHandlers, paintToolChangeHandlers) {
+        unregisterBoard(board);
         cancelFloatingPaste(board);
         cancelCropSession(board);
 
@@ -11036,6 +11173,7 @@
         }
     }
 
+    PaintBoard.getByElement = getBoardByElement;
     global.PaintBoard = PaintBoard;
     global.paintBoard = PaintBoard;
     syncSelectionFeatherWithLayersManager(currentSelectionFeatherOptions);

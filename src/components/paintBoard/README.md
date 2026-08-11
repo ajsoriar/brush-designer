@@ -59,7 +59,25 @@ PaintTools.use("DESIGNED-BRUSH");
 
 - `board.clear()`
 - `board.paintAt(x, y)`
+- `board.samplePixelAt(x, y)`
+- `board.drawSampleRegion(context, {x, y, size})`
 - `board.setSize(width, height)`
 - `board.setBackgroundColor(backgroundColor)`
 - `board.save()`
 - `board.destroy()`
+- `PaintBoard.getByElement(element)`
+
+`samplePixelAt(x, y)` devuelve `{r, g, b, a, hex}` del pixel que el cuentagotas cogeria en
+esa posicion del board (respeta la opcion `sampleAllLayers`, la opacidad de capa, mascaras y
+blend modes), o `null` si las coordenadas caen fuera. Es solo lectura: no pinta ni cambia el
+color activo.
+
+`drawSampleRegion(context, {x, y, size})` dibuja en ese contexto 2D una region cuadrada de
+`size` pixeles de board centrada en `x,y`, escalada hasta llenar su canvas y sin suavizado, y
+devuelve `{x, y, size, center}` con `center` en el mismo formato que `samplePixelAt`. `size` se
+normaliza a impar para que el centro sea el pixel pedido, y si la region se sale del board el
+recorte mantiene ese centro centrado. Un solo composite sirve para la imagen y el color, que es
+lo que usa la lupa del cuentagotas. Devuelve `null` si `x,y` cae fuera del board.
+
+`PaintBoard.getByElement(element)` devuelve el board vivo cuyo `board.element` es ese nodo, o
+`null`. Sirve para resolver el board que hay debajo del puntero.

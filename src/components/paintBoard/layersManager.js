@@ -1998,37 +1998,41 @@
 
     // Creates a non-destructive composite of every visible layer from bottom to
     // top. The returned canvas is detached and does not change the board state.
-    function createFlattenedCanvas(board) {
-        var orderedLayers;
-        var compositeCanvas;
-        var compositeContext;
+    // The bottom-most existing layer canvas, which sets the composite size.
+    function getReferenceLayerCanvas(board, orderedLayers) {
         var referenceCanvas;
 
-        if (!board ||
-            !board.layersElement ||
-            !board.layers ||
-            !board.layers.length) {
-            return null;
-        }
-
-        orderedLayers = board.layers.slice().sort(function(a, b) {
-            return getOrderFromBottom(a) - getOrderFromBottom(b);
-        });
         orderedLayers.some(function(layer) {
             var layerElement = getLayerElement(board, layer.id);
 
             referenceCanvas = layerElement && getLayerCanvas(board, layer.id);
             return !!referenceCanvas;
         });
-        if (!referenceCanvas) {
-            return null;
+
+        return referenceCanvas || null;
+    }
+
+    function getLayersOrderedFromBottom(board) {
+        return board.layers.slice().sort(function(a, b) {
+            return getOrderFromBottom(a) - getOrderFromBottom(b);
+        });
+    }
+
+    // Draws every visible layer, bottom to top, into an existing context. Lets
+    // callers that sample repeatedly (the ink dropper preview) reuse one canvas
+    // instead of allocating a full board copy per call.
+    function drawFlattenedLayers(context, board) {
+        var orderedLayers;
+
+        if (!context ||
+            !board ||
+            !board.layersElement ||
+            !board.layers ||
+            !board.layers.length) {
+            return false;
         }
 
-        compositeCanvas = referenceCanvas.ownerDocument.createElement("canvas");
-        compositeCanvas.width = referenceCanvas.width;
-        compositeCanvas.height = referenceCanvas.height;
-        compositeContext = compositeCanvas.getContext("2d");
-
+        orderedLayers = getLayersOrderedFromBottom(board);
         orderedLayers.forEach(function(layer) {
             var layerElement;
             var layerCanvas;
@@ -2041,13 +2045,47 @@
             layerCanvas = layerElement && getLayerCanvas(board, layer.id);
             if (layerCanvas) {
                 drawLayerWithOpacity(
-                    compositeContext,
+                    context,
                     layerCanvas,
                     layer,
                     layer.mask && getLayerMaskCanvas(board, layer.id)
                 );
             }
         });
+
+        return true;
+    }
+
+    function getFlattenedCanvasSize(board) {
+        var referenceCanvas;
+
+        if (!board ||
+            !board.layersElement ||
+            !board.layers ||
+            !board.layers.length) {
+            return null;
+        }
+
+        referenceCanvas = getReferenceLayerCanvas(board, getLayersOrderedFromBottom(board));
+
+        return referenceCanvas ? {
+            width: referenceCanvas.width,
+            height: referenceCanvas.height
+        } : null;
+    }
+
+    function createFlattenedCanvas(board) {
+        var size = getFlattenedCanvasSize(board);
+        var compositeCanvas;
+
+        if (!size) {
+            return null;
+        }
+
+        compositeCanvas = board.layersElement.ownerDocument.createElement("canvas");
+        compositeCanvas.width = size.width;
+        compositeCanvas.height = size.height;
+        drawFlattenedLayers(compositeCanvas.getContext("2d"), board);
 
         return compositeCanvas;
     }
@@ -2207,6 +2245,8 @@
         cloneLayer: cloneLayer,
         createInitialLayers: createInitialLayers,
         createFlattenedCanvas: createFlattenedCanvas,
+        drawFlattenedLayers: drawFlattenedLayers,
+        getFlattenedCanvasSize: getFlattenedCanvasSize,
         createRenderedLayerCanvas: createRenderedLayerCanvas,
         getLayerMaskCanvas: getLayerMaskCanvas,
         applyLayerMaskToElement: applyLayerMaskToElement,
