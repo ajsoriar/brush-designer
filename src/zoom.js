@@ -45,6 +45,10 @@
             return;
         }
 
+        if (isInkDropperMagnifierShortcut(event)) {
+            return;
+        }
+
         direction = getZoomDirection(event);
 
         if (!direction) {
@@ -646,6 +650,18 @@
 
         mode = global.PaintTools.getMode();
         return mode === "IMAGES";
+    }
+
+    // While the ink dropper is active, +/- resize its magnifier region instead of
+    // zooming the board (inkDropper.js handles them).
+    function isInkDropperMagnifierShortcut(event) {
+        if (!event || !getZoomDirection(event)) {
+            return false;
+        }
+
+        return !!global.PaintTools &&
+            typeof global.PaintTools.getMode === "function" &&
+            global.PaintTools.getMode() === "INK-DROPPER";
     }
 
     document.addEventListener("pointerdown", handlePanPointerDown, true);

@@ -28,6 +28,21 @@
         return [];
     }
 
+    function normalizeInitialLayers(layers) {
+        var manager = global.PaintBoardLayersManager;
+        var result;
+
+        if (!manager || !manager.normalizeLayerHierarchy) {
+            return layers || [];
+        }
+
+        result = manager.normalizeLayerHierarchy(layers || []);
+        (result.warnings || []).forEach(function(warning) {
+            console.warn("[paintBoard] normalized layer hierarchy: " + warning);
+        });
+        return result.layers;
+    }
+
     var PAINT_TOOL_MODES = {
         SQUARED_POINTS: "SQUARED-POINTS",
         PENCIL_TOOL: "PENCIL-TOOL",
@@ -76,6 +91,10 @@
         REMOVE: "remove"
     };
 
+    // Live boards, so any component can resolve a board from its DOM element
+    // (the ink dropper magnifier needs it to sample the board under the pointer).
+    var liveBoards = [];
+
     var currentPaintToolMode = PAINT_TOOL_MODES.SQUARED_POINTS;
     var currentSelectionToolType = SELECTION_TOOL_TYPES.FREEHAND;
     var currentSelectionBehavior = SELECTION_BEHAVIORS.NORMAL;
@@ -102,6 +121,9 @@
         contiguous: true,
         sampleAllLayers: true,
         mode: DEFAULT_MAGIC_WAND_MODE
+    };
+    var currentInkDropperOptions = {
+        sampleAllLayers: true
     };
     var MAGIC_WAND_MAX_DISTANCE = Math.sqrt(4 * 255 * 255);
     var MAGIC_WAND_MAX_LAB_DISTANCE = 100;
@@ -282,8 +304,41 @@
         },
         getBucketOptions: function() {
             return copyMagicWandOptions(currentBucketOptions);
+        },
+        setInkDropperSampleAllLayers: function(sampleAllLayers) {
+            currentInkDropperOptions.sampleAllLayers = !!sampleAllLayers;
+            return currentInkDropperOptions.sampleAllLayers;
+        },
+        getInkDropperSampleAllLayers: function() {
+            return currentInkDropperOptions.sampleAllLayers;
         }
     };
+
+    function registerBoard(board) {
+        if (liveBoards.indexOf(board) < 0) {
+            liveBoards.push(board);
+        }
+    }
+
+    function unregisterBoard(board) {
+        var index = liveBoards.indexOf(board);
+
+        if (index >= 0) {
+            liveBoards.splice(index, 1);
+        }
+    }
+
+    function getBoardByElement(element) {
+        var i;
+
+        for (i = 0; i < liveBoards.length; i++) {
+            if (liveBoards[i].element === element) {
+                return liveBoards[i];
+            }
+        }
+
+        return null;
+    }
 
     function isValidPaintToolMode(mode) {
         var key;
@@ -745,11 +800,18 @@
                 return;
             }
 
+            if (!canUseToolOnEffectivelyBlockedLayer() &&
+                isLayerEffectivelyBlocked(board, getActiveLayer(board))) {
+                return;
+            }
+
             updateHoverGuideFromPointer(board, event, true);
 
             if (supportsPointerEvents) {
-                activePointerId = event.pointerId;
-                capturePointer(getPointerCaptureTarget(board), event.pointerId);
+                activePointerId = typeof event.pointerId === "number" ? event.pointerId : null;
+                if (activePointerId !== null) {
+                    capturePointer(getPointerCaptureTarget(board), activePointerId);
+                }
             }
 
             isPainting = true;
@@ -999,6 +1061,7 @@
             tempLayerElement: tempLayer,
             activeLayerElement: baseLayer,
             activeLayerId: baseLayerId,
+            activeNodeId: baseLayerId,
             activePaintTarget: "board",
             inputCanvas: canvas,
             floatingPaste: null,
@@ -1012,7 +1075,9 @@
             paintColor: getOppositeColor(config.backgroundColor),
             brushSize: config.brushSize,
             useLayers: config.useLayers,
-            layers: config.layers || (config.useLayers ? createInitialLayers(boardId) : []),
+            layers: normalizeInitialLayers(
+                config.layers || (config.useLayers ? createInitialLayers(boardId) : [])
+            ),
             selectedLayerIds: [baseLayerId],
             layerSequence: 1,
             getLayers: function() {
@@ -1069,6 +1134,78 @@
                 }
 
                 return null;
+            },
+            addFolder: function(options) {
+                var folder;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.addFolder) {
+                    folder = global.PaintBoardLayersManager.addFolder(board, options);
+
+                    if (folder) {
+                        notifyContentChange(board);
+                    }
+
+                    return folder;
+                }
+
+                return null;
+            },
+            moveLayerNode: function(nodeId, targetParentId, targetBeforeId, insertAfter) {
+                var moved;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.moveLayerNode) {
+                    moved = global.PaintBoardLayersManager.moveLayerNode(
+                        board,
+                        nodeId,
+                        targetParentId,
+                        targetBeforeId,
+                        insertAfter
+                    );
+
+                    if (moved) {
+                        notifyContentChange(board);
+                    }
+
+                    return moved;
+                }
+
+                return false;
+            },
+            moveLayerNodes: function(nodeIds, targetParentId, targetBeforeId, insertAfter) {
+                var moved;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.moveLayerNodes) {
+                    moved = global.PaintBoardLayersManager.moveLayerNodes(
+                        board,
+                        nodeIds,
+                        targetParentId,
+                        targetBeforeId,
+                        insertAfter
+                    );
+
+                    if (moved) {
+                        notifyContentChange(board);
+                    }
+
+                    return moved;
+                }
+
+                return false;
+            },
+            ungroupFolder: function(folderId) {
+                var ungrouped;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.ungroupFolder) {
+                    ungrouped = global.PaintBoardLayersManager.ungroupFolder(board, folderId);
+
+                    if (ungrouped) {
+                        notifyContentChange(board);
+                    }
+
+                    return ungrouped;
+                }
+
+                return false;
             },
             removeLayer: function(layerId) {
                 var previousCanvas = board.inputCanvas || board.canvas;
@@ -1140,6 +1277,30 @@
 
                 return false;
             },
+            setActiveNode: function(nodeId) {
+                var previousCanvas = board.inputCanvas || board.canvas;
+                var activated;
+
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setActiveNode) {
+                    activated = global.PaintBoardLayersManager.setActiveNode(board, nodeId);
+
+                    if (config.paintOnPointer && activated &&
+                        previousCanvas !== (board.inputCanvas || board.canvas)) {
+                        rebindCanvasPaintHandlers(previousCanvas, board.inputCanvas || board.canvas, {
+                            startPainting: startPainting,
+                            continuePainting: continuePainting,
+                            leaveCanvas: leaveCanvas,
+                            rememberHoverGuidePointer: rememberHoverGuidePointer,
+                            adjustImageBrushSizeWithWheel: adjustImageBrushSizeWithWheel,
+                            finishPolygonalSelectionFromEvent: finishPolygonalSelectionFromEvent
+                        }, supportsPointerEvents);
+                    }
+
+                    return activated;
+                }
+
+                return false;
+            },
             setLayerSelection: function(layerIds, activeLayerId, paintTarget) {
                 var previousCanvas = board.inputCanvas || board.canvas;
                 var selected;
@@ -1174,9 +1335,23 @@
 
                 return false;
             },
+            setFolderExpanded: function(folderId, expanded) {
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setFolderExpanded) {
+                    return global.PaintBoardLayersManager.setFolderExpanded(board, folderId, expanded);
+                }
+
+                return false;
+            },
             setLayerBlocked: function(layerId, blocked) {
                 if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setLayerBlocked) {
                     return global.PaintBoardLayersManager.setLayerBlocked(board, layerId, blocked);
+                }
+
+                return false;
+            },
+            setLayerLabel: function(layerId, label) {
+                if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.setLayerLabel) {
+                    return global.PaintBoardLayersManager.setLayerLabel(board, layerId, label);
                 }
 
                 return false;
@@ -1303,6 +1478,12 @@
             },
             getClipboardCanvas: function() {
                 return getClipboardCanvas(board);
+            },
+            samplePixelAt: function(x, y) {
+                return samplePixelAt(board, x, y);
+            },
+            drawSampleRegion: function(targetContext, options) {
+                return drawSampleRegion(board, targetContext, options);
             },
             fillSelectionWithFrontColor: function() {
                 return fillSelectionWithFrontColor(board);
@@ -1446,6 +1627,7 @@
             global.addEventListener("paint-selection-tool-change", clearSelectionDraftOnSelectionToolChange);
         }
         global.addEventListener("paint-board-zoom-change", refreshSelectionOnZoomChange);
+        registerBoard(board);
 
         return board;
     }
@@ -2055,6 +2237,21 @@
             companionContext.clearRect(0, 0, snapshot.companionCanvas.width, snapshot.companionCanvas.height);
             companionContext.drawImage(snapshot.companionSnapshot, 0, 0);
         }
+
+        // Actions that touch layers other than the active one (a folder moved
+        // with the pointer tool) record them here, since the snapshot above
+        // only covers board.canvas and its linked companion.
+        (snapshot.extraCanvases || []).forEach(function(entry) {
+            var context;
+
+            if (!entry || !entry.canvas || !entry.snapshot) {
+                return;
+            }
+
+            context = entry.canvas.getContext("2d");
+            context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+            context.drawImage(entry.snapshot, 0, 0);
+        });
 
         refreshLayerMasks(board);
         return true;
@@ -2799,7 +2996,20 @@
             dims = getImageBrushPreviewDimensions(brush, image);
 
             if (dims) {
-                global.PaintBoardTempLayer.showRectangle(board.tempLayerElement, point, dims.width, dims.height);
+                global.PaintBoardTempLayer.showRectangle(
+                    board.tempLayerElement,
+                    point,
+                    dims.width,
+                    dims.height,
+                    {
+                        angle: normalizeImageBrushAngle(brush && brush.angle),
+                        outline: {
+                            points: brush && brush.outline,
+                            width: dims.sourceWidth,
+                            height: dims.sourceHeight
+                        }
+                    }
+                );
                 return;
             }
         }
@@ -2827,7 +3037,8 @@
             toolMode === PAINT_TOOL_MODES.SQUARED_POINTS ||
             toolMode === PAINT_TOOL_MODES.ROUND_POINTS ||
             toolMode === PAINT_TOOL_MODES.SQUARED_LINES ||
-            toolMode === PAINT_TOOL_MODES.ROUND_LINES;
+            toolMode === PAINT_TOOL_MODES.ROUND_LINES ||
+            toolMode === PAINT_TOOL_MODES.REMOVE;
     }
 
     function isSquareBrushHoverPreviewToolMode(mode) {
@@ -2835,7 +3046,8 @@
 
         return toolMode === PAINT_TOOL_MODES.SQUARED_POINTS ||
             (toolMode === PAINT_TOOL_MODES.PENCIL_TOOL && isCurrentPencilSquareBrushMode()) ||
-            toolMode === PAINT_TOOL_MODES.SQUARED_LINES;
+            toolMode === PAINT_TOOL_MODES.SQUARED_LINES ||
+            toolMode === PAINT_TOOL_MODES.REMOVE;
     }
 
     function getCurrentHoverBrushSize(board) {
@@ -3455,8 +3667,15 @@
             return !!getPointerAutoSelectLayer(board, event);
         }
 
+        // A focused folder answers for the whole subtree: when none of its
+        // layers can move, the pointer must not fall back to moving the
+        // unrelated paint layer that board.activeLayerId still points at.
+        if (isActiveFolderPointerMove(board)) {
+            return canMoveActiveFolderWithPointer(board, event);
+        }
+
         if (isPointerToolMode() && !hasActiveSelection(board)) {
-            return !isLayerLockedForPointerMove(getActiveLayer(board)) &&
+            return !isLayerEffectivelyBlocked(board, getActiveLayer(board)) &&
                 !!getCanvasPointerPosition(board, event);
         }
 
@@ -3482,8 +3701,32 @@
         return null;
     }
 
-    function isLayerLockedForPointerMove(layer) {
-        return !!(layer && layer.blocked);
+    function isLayerEffectivelyBlocked(board, layer) {
+        var manager = global.PaintBoardLayersManager;
+
+        if (manager && manager.isEffectivelyBlocked) {
+            return manager.isEffectivelyBlocked(board.layers, layer);
+        }
+
+        return !!(layer && layer.blocked && !layer.background);
+    }
+
+    function isLayerEffectivelyVisible(board, layer) {
+        var manager = global.PaintBoardLayersManager;
+
+        if (manager && manager.isEffectivelyVisible) {
+            return manager.isEffectivelyVisible(board.layers, layer);
+        }
+
+        return !!layer && layer.visible !== false;
+    }
+
+    function canUseToolOnEffectivelyBlockedLayer() {
+        return currentPaintToolMode === PAINT_TOOL_MODES.CROP_BOARD ||
+            currentPaintToolMode === PAINT_TOOL_MODES.INK_DROPPER ||
+            currentPaintToolMode === PAINT_TOOL_MODES.MAGIC_WAND ||
+            isLassoSelectionToolMode() ||
+            isPointerToolMode();
     }
 
     function getLayerCanvas(board, layerId) {
@@ -3506,7 +3749,9 @@
         var x;
         var y;
 
-        if (!board || !layer || layer.visible === false || !point || isLayerLockedForPointerMove(layer)) {
+        if (!board || !layer || !point ||
+            !isLayerEffectivelyVisible(board, layer) ||
+            isLayerEffectivelyBlocked(board, layer)) {
             return false;
         }
 
@@ -3586,6 +3831,185 @@
         }
 
         return layer;
+    }
+
+    // When the row focused in the Layers panel is a folder, the pointer tool
+    // translates every paint layer of its subtree instead of the single active
+    // layer. board.activeLayerId always points at a paint layer, so the folder
+    // is read from board.activeNodeId, which is the row the panel focuses.
+    function getActiveFolderNode(board) {
+        var manager = global.PaintBoardLayersManager;
+        var node;
+
+        if (!board || !board.layers || !board.activeNodeId ||
+            !manager || !manager.findLayerNodeById || !manager.isFolderLayer) {
+            return null;
+        }
+
+        node = manager.findLayerNodeById(board.layers, board.activeNodeId);
+
+        return manager.isFolderLayer(node) ? node : null;
+    }
+
+    // Auto-select owns the pointer when it is on: it focuses a paint layer
+    // under the cursor, so the folder is no longer what the panel has selected.
+    function isActiveFolderPointerMove(board) {
+        return !!(isPointerToolMode() &&
+            !isPointerAutoSelectLayerEnabled() &&
+            !hasActiveSelection(board) &&
+            getActiveFolderNode(board));
+    }
+
+    function getFolderMoveLayers(board, folder) {
+        var manager = global.PaintBoardLayersManager;
+        var subtreeIds;
+
+        if (!folder || !manager || !manager.getSubtreeIds || !manager.isPaintLayer) {
+            return [];
+        }
+
+        subtreeIds = manager.getSubtreeIds(board.layers, folder.id);
+
+        return board.layers.filter(function(layer) {
+            return !!layer &&
+                subtreeIds.indexOf(layer.id) >= 0 &&
+                manager.isPaintLayer(layer) &&
+                !layer.background &&
+                !isLayerEffectivelyBlocked(board, layer) &&
+                !!getLayerCanvas(board, layer.id);
+        });
+    }
+
+    function canMoveActiveFolderWithPointer(board, event) {
+        if (!isActiveFolderPointerMove(board) ||
+            !getCanvasPointerPosition(board, event)) {
+            return false;
+        }
+
+        return getFolderMoveLayers(board, getActiveFolderNode(board)).length > 0;
+    }
+
+    function getFolderMoveLayerMaskCanvas(board, layer) {
+        var manager = global.PaintBoardLayersManager;
+
+        if (!layer || !layer.mask || layer.mask.linked === false ||
+            !manager || !manager.getLayerMaskCanvas) {
+            return null;
+        }
+
+        return manager.getLayerMaskCanvas(board, layer.id);
+    }
+
+    function createFolderMoveCanvasEntry(canvas, isMask) {
+        return {
+            canvas: canvas,
+            snapshot: copyCanvas(canvas),
+            isMask: !!isMask
+        };
+    }
+
+    function collectFolderMoveCanvases(board, layers) {
+        var entries = [];
+
+        layers.forEach(function(layer) {
+            var layerCanvas = getLayerCanvas(board, layer.id);
+            var maskCanvas = getFolderMoveLayerMaskCanvas(board, layer);
+
+            if (layerCanvas) {
+                entries.push(createFolderMoveCanvasEntry(layerCanvas, false));
+            }
+
+            if (maskCanvas) {
+                entries.push(createFolderMoveCanvasEntry(maskCanvas, true));
+            }
+        });
+
+        return entries;
+    }
+
+    function startFolderMove(board, event) {
+        var layers = getFolderMoveLayers(board, getActiveFolderNode(board));
+        var entries = collectFolderMoveCanvases(board, layers);
+
+        if (!entries.length) {
+            return;
+        }
+
+        beginUndoableAction(board);
+        if (board.pendingUndoSnapshot) {
+            board.pendingUndoSnapshot.extraCanvases = entries.map(function(entry) {
+                return {
+                    canvas: entry.canvas,
+                    snapshot: entry.snapshot
+                };
+            });
+        }
+
+        board.selectionMove = {
+            startPoint: getSelectionPointerPosition(board, event),
+            originSelection: null,
+            moveContent: true,
+            fullLayerMove: false,
+            folderMove: true,
+            folderCanvases: entries,
+            folderHasMasks: entries.some(function(entry) {
+                return entry.isMask;
+            }),
+            moved: false
+        };
+
+        setSelectionMoveCursor(board, true);
+    }
+
+    // Each entry keeps the canvas as it was on mouse down, so every frame is
+    // drawn from that snapshot instead of accumulating offsets.
+    function drawFolderMove(move, offsetX, offsetY) {
+        move.folderCanvases.forEach(function(entry) {
+            var context = entry.canvas.getContext("2d");
+
+            context.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+            if (entry.isMask) {
+                context.fillStyle = "#ffffff";
+                context.fillRect(0, 0, entry.canvas.width, entry.canvas.height);
+            }
+            context.drawImage(entry.snapshot, offsetX, offsetY);
+        });
+    }
+
+    function scheduleFolderMoveMaskRefresh(board) {
+        var schedule;
+
+        if (!board || board.pendingFolderMoveMaskRefresh) {
+            return;
+        }
+
+        schedule = global.requestAnimationFrame || function(callback) {
+            return global.setTimeout(callback, 16);
+        };
+        board.pendingFolderMoveMaskRefresh = true;
+        schedule(function() {
+            board.pendingFolderMoveMaskRefresh = false;
+            refreshLayerMasks(board);
+        });
+    }
+
+    function finishFolderMove(board, event) {
+        var move = board.selectionMove;
+
+        updateSelectionMove(board, event);
+        board.selectionMove = null;
+        setSelectionMoveCursor(board, false);
+
+        if (move.folderHasMasks) {
+            refreshLayerMasks(board);
+        }
+
+        commitUndoableAction(board);
+
+        if (move.moved && global.AppOpenWindows &&
+            global.AppOpenWindows.refreshLayersPanel) {
+            global.AppOpenWindows.refreshLayersPanel(board);
+        }
     }
 
     function getPointerSelectionSourceFillColor(board) {
@@ -3690,10 +4114,13 @@
             }
         } else if (isPointerAutoSelectLayerEnabled()) {
             return;
+        } else if (isActiveFolderPointerMove(board)) {
+            startFolderMove(board, event);
+            return;
         } else if (hasActiveSelection(board)) {
             originSelection = board.selection;
         } else if (isPointerToolMode()) {
-            if (isLayerLockedForPointerMove(getActiveLayer(board))) {
+            if (isLayerEffectivelyBlocked(board, getActiveLayer(board))) {
                 return;
             }
             originSelection = createFullLayerMoveSelection(board);
@@ -3755,6 +4182,18 @@
         offsetX = point.x - move.startPoint.x;
         offsetY = point.y - move.startPoint.y;
 
+        if (move.folderMove) {
+            drawFolderMove(move, offsetX, offsetY);
+            if (offsetX || offsetY) {
+                move.moved = true;
+                markUndoableChange(board);
+            }
+            if (move.folderHasMasks) {
+                scheduleFolderMoveMaskRefresh(board);
+            }
+            return;
+        }
+
         if (move.fullLayerMove) {
             if (move.moveContent && move.baseCanvas && move.selectionPixelsCanvas) {
                 board.context.clearRect(0, 0, board.canvas.width, board.canvas.height);
@@ -3794,6 +4233,11 @@
         var movedLinkedCompanion;
 
         if (!board.selectionMove) {
+            return;
+        }
+
+        if (board.selectionMove.folderMove) {
+            finishFolderMove(board, event);
             return;
         }
 
@@ -4959,6 +5403,10 @@
             return;
         }
 
+        if (isLayerEffectivelyBlocked(board, getActiveLayer(board))) {
+            return;
+        }
+
         beginUndoableAction(board);
 
         if (currentPaintToolMode === PAINT_TOOL_MODES.PAINT_BUCKET) {
@@ -5365,10 +5813,124 @@
 
     function inkDropperPointerEvent(board, event) {
         var point = getPointerPosition(board, event);
-        var imageData = board.context.getImageData(point.x, point.y, 1, 1);
+        var imageData = getInkDropperImageData(board, point);
         var color = pixelDataToHex(imageData.data);
 
         notifyInkDropperColorSelected(color, board, point);
+    }
+
+    // Samples what the user actually sees: the composite of every visible layer,
+    // unless the tool has been switched to active-layer-only sampling.
+    function getInkDropperImageData(board, point) {
+        var sourceCanvas;
+        var sourceContext;
+
+        sourceCanvas = getInkDropperSampleCanvas(board);
+        sourceContext = getInkDropperSampleContext(board, sourceCanvas);
+
+        return sourceContext.getImageData(point.x, point.y, 1, 1);
+    }
+
+    function getInkDropperSampleCanvas(board) {
+        var compositeCanvas;
+
+        if (currentInkDropperOptions.sampleAllLayers) {
+            compositeCanvas = composeVisibleLayers(board, board.canvas.width, board.canvas.height);
+            if (compositeCanvas && getReadableCanvasContext(compositeCanvas)) {
+                return compositeCanvas;
+            }
+        }
+
+        return board.canvas;
+    }
+
+    function getInkDropperSampleContext(board, sourceCanvas) {
+        return sourceCanvas === board.canvas ?
+            board.context :
+            getReadableCanvasContext(sourceCanvas);
+    }
+
+    function isInsideBoard(board, x, y) {
+        return !!board && !!board.canvas &&
+            Number.isFinite(x) && Number.isFinite(y) &&
+            x >= 0 && y >= 0 &&
+            x < board.canvas.width && y < board.canvas.height;
+    }
+
+    function toSampledPixel(data) {
+        return {
+            r: data[0],
+            g: data[1],
+            b: data[2],
+            a: data[3],
+            hex: pixelDataToHex(data)
+        };
+    }
+
+    // Read-only sampling for previews (the ink dropper magnifier): returns the
+    // very pixel the ink dropper would pick at that board position, so both go
+    // through getInkDropperImageData and honor the sampleAllLayers option.
+    function samplePixelAt(board, x, y) {
+        var pointX = Math.floor(x);
+        var pointY = Math.floor(y);
+
+        if (!isInsideBoard(board, pointX, pointY)) {
+            return null;
+        }
+
+        return toSampledPixel(getInkDropperImageData(board, { x: pointX, y: pointY }).data);
+    }
+
+    // Draws a square region of what the ink dropper samples, scaled to fill the
+    // destination canvas, and reports the pixel at its center. The region is
+    // always odd-sized so that center pixel is the one at x,y. Used by the ink
+    // dropper magnifier lens: one composite serves both the zoom and the color.
+    function drawSampleRegion(board, targetContext, options) {
+        var config = options || {};
+        var size = normalizeSampleRegionSize(config.size);
+        var centerX = Math.floor(config.x);
+        var centerY = Math.floor(config.y);
+        var targetCanvas = targetContext && targetContext.canvas;
+        var half = Math.floor(size / 2);
+        var sourceCanvas;
+        var sourceContext;
+
+        if (!targetCanvas || !targetCanvas.width || !targetCanvas.height ||
+            !isInsideBoard(board, centerX, centerY)) {
+            return null;
+        }
+
+        sourceCanvas = getInkDropperSampleCanvas(board);
+        sourceContext = getInkDropperSampleContext(board, sourceCanvas);
+
+        // A source rectangle reaching past the board edge is clipped together
+        // with its destination, so the center pixel stays centered.
+        targetContext.imageSmoothingEnabled = false;
+        targetContext.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+        targetContext.drawImage(
+            sourceCanvas,
+            centerX - half,
+            centerY - half,
+            size,
+            size,
+            0,
+            0,
+            targetCanvas.width,
+            targetCanvas.height
+        );
+
+        return {
+            x: centerX,
+            y: centerY,
+            size: size,
+            center: toSampledPixel(sourceContext.getImageData(centerX, centerY, 1, 1).data)
+        };
+    }
+
+    function normalizeSampleRegionSize(size) {
+        var normalized = Math.max(1, Math.floor(size) || 1);
+
+        return normalized % 2 === 0 ? normalized + 1 : normalized;
     }
 
     function magicWandPointerEvent(board, event) {
@@ -5451,7 +6013,7 @@
         var sourceContext;
 
         if (options && options.sampleAllLayers) {
-            sourceCanvas = composeVisibleLayersForMagicWand(board, width, height);
+            sourceCanvas = composeVisibleLayers(board, width, height);
             sourceContext = sourceCanvas && getReadableCanvasContext(sourceCanvas);
             if (sourceContext) {
                 return sourceContext.getImageData(0, 0, width, height);
@@ -5461,27 +6023,19 @@
         return board.context.getImageData(0, 0, width, height);
     }
 
-    function composeVisibleLayersForMagicWand(board, width, height) {
-        var doc;
-        var compositeCanvas;
+    // Returns a canvas with every visible layer flattened. The canvas is cached
+    // on the board and redrawn on each call, so sampling on every pointer move
+    // (the ink dropper magnifier) does not allocate a board-sized copy per move.
+    function composeVisibleLayers(board, width, height) {
+        var doc = (board.layersElement && board.layersElement.ownerDocument) || document;
+        var manager = global.PaintBoardLayersManager;
+        var compositeCanvas = board.visibleLayersSampleCanvas;
         var compositeContext;
-        var flattenedCanvas;
         var orderedLayers;
-
-        if (global.PaintBoardLayersManager &&
-            global.PaintBoardLayersManager.createFlattenedCanvas) {
-            flattenedCanvas = global.PaintBoardLayersManager.createFlattenedCanvas(board);
-            if (flattenedCanvas) {
-                return flattenedCanvas;
-            }
-        }
-
-        doc = (board.layersElement && board.layersElement.ownerDocument) || document;
-        compositeCanvas = board.magicWandSampleCanvas;
 
         if (!compositeCanvas) {
             compositeCanvas = doc.createElement("canvas");
-            board.magicWandSampleCanvas = compositeCanvas;
+            board.visibleLayersSampleCanvas = compositeCanvas;
         }
 
         if (compositeCanvas.width !== width) {
@@ -5494,7 +6048,17 @@
         compositeContext = getReadableCanvasContext(compositeCanvas);
         compositeContext.clearRect(0, 0, width, height);
 
+        // Preferred path: the layers manager owns layer opacity, masks and blend
+        // modes. The loop below is the fallback for boards it cannot handle.
+        if (manager && manager.drawFlattenedLayers &&
+            manager.drawFlattenedLayers(compositeContext, board)) {
+            return compositeCanvas;
+        }
+
         if (!board.layers || !board.layers.length || !board.layersElement) {
+            // Single-canvas board (useLayers: false): what is visible is that
+            // canvas, so the composite is a copy of it rather than empty.
+            compositeContext.drawImage(board.canvas, 0, 0);
             return compositeCanvas;
         }
 
@@ -5513,7 +6077,11 @@
             var opacity;
             var blendMode;
 
-            if (layer.visible === false) {
+            if (global.PaintBoardLayersManager && global.PaintBoardLayersManager.isEffectivelyVisible) {
+                if (!global.PaintBoardLayersManager.isEffectivelyVisible(board.layers, layer)) {
+                    return;
+                }
+            } else if (layer.visible === false) {
                 return;
             }
 
@@ -6284,9 +6852,11 @@
         var tintKeepShading = !!(brush && brush.tintKeepShading);
         var crazy = !!(brush && brush.crazy);
         var crazy2 = !!(brush && brush.crazy2);
+        var grayscale = !!(brush && brush.grayscale);
         var paintColor = crazy || crazy2 ?
             (getCrazyPaintColor(board, { perLine: true }) || getCurrentPaintColor(board)) :
             getCurrentPaintColor(board);
+        var opacity = normalizeImageBrushOpacity(brush && brush.opacity);
 
         if (image && image.complete && image.naturalWidth) {
             if (tintKeepShading) {
@@ -6311,19 +6881,40 @@
                 );
             }
 
+            board.context.save();
+            board.context.globalAlpha = opacity / 100;
+
+            // Grayscale complements the color mode instead of replacing it, so it runs last:
+            // the filter desaturates whatever sourceImage the tint branch above produced.
+            // Doing it on the destination draw also keeps SVG brushes crisp at any size,
+            // since it never forces the source through an intermediate raster.
+            if (grayscale) {
+                board.context.filter = "grayscale(1)";
+            }
+
             if (angle !== 0) {
-                board.context.save();
                 board.context.translate(x, y);
                 board.context.rotate(angleRad);
                 board.context.drawImage(sourceImage, -dims.width / 2, -dims.height / 2, dims.width, dims.height);
-                board.context.restore();
             } else {
                 board.context.drawImage(sourceImage, x - dims.width / 2, y - dims.height / 2, dims.width, dims.height);
             }
+
+            board.context.restore();
             return;
         }
 
         paintRoundPoint(board, x, y);
+    }
+
+    function normalizeImageBrushOpacity(value) {
+        var opacity = parseInt(value, 10);
+
+        if (isNaN(opacity)) {
+            return 100;
+        }
+
+        return Math.max(0, Math.min(100, opacity));
     }
 
     function getImageBrushImage(brush) {
@@ -6388,7 +6979,10 @@
 
         return dims ? {
             width: dims.width,
-            height: dims.height
+            height: dims.height,
+            // Coordinate space the brush outline points live in.
+            sourceWidth: dims.sourceWidth,
+            sourceHeight: dims.sourceHeight
         } : null;
     }
 
@@ -9975,6 +10569,7 @@
     function getCrazyPaintColor(board, options) {
         var algorithm;
         var colorPickerApi;
+        var pickerOptions;
         var color = null;
         var perLine = !!(options && options.perLine);
 
@@ -9983,9 +10578,21 @@
         }
 
         algorithm = global.App.memory.rainbowCrazyAlgorithm || "random";
+        pickerOptions = {
+            jump: !!global.App.memory.rainbowCrazyJump,
+            loop: !!global.App.memory.rainbowCrazyLoop,
+            around: !!global.App.memory.rainbowCrazyAround,
+            aroundSize: global.App.memory.rainbowCrazyAroundSize
+        };
+        colorPickerApi = global.CrazyColorPickerApi ||
+            (global.AppOpenWindows && global.AppOpenWindows.getCrazyColorPickerApi && global.AppOpenWindows.getCrazyColorPickerApi());
 
         if (algorithm === "random") {
-            return getRandomPaintColor();
+            if (pickerOptions.around && colorPickerApi && colorPickerApi.getRandomAroundColor) {
+                color = colorPickerApi.getRandomAroundColor(pickerOptions);
+            }
+
+            return color || getRandomPaintColor();
         }
 
         if (!perLine &&
@@ -9995,21 +10602,12 @@
             return board.crazyPickerPaintColor;
         }
 
-        colorPickerApi = global.SimpleColorPickerApi ||
-            (global.AppOpenWindows && global.AppOpenWindows.getSimpleColorPickerApi && global.AppOpenWindows.getSimpleColorPickerApi());
-
         if (algorithm === "picker-vertical" && colorPickerApi && colorPickerApi.getNextColorDown) {
-            color = colorPickerApi.getNextColorDown({
-                jump: !!global.App.memory.rainbowCrazyJump,
-                loop: !!global.App.memory.rainbowCrazyLoop
-            });
+            color = colorPickerApi.getNextColorDown(pickerOptions);
         }
 
         if (algorithm === "picker-horizontal" && colorPickerApi && colorPickerApi.getNextColorRight) {
-            color = colorPickerApi.getNextColorRight({
-                jump: !!global.App.memory.rainbowCrazyJump,
-                loop: !!global.App.memory.rainbowCrazyLoop
-            });
+            color = colorPickerApi.getNextColorRight(pickerOptions);
         }
 
         if (color && global.AppOpenWindows && typeof global.AppOpenWindows.setActiveColor === "function") {
@@ -10137,12 +10735,16 @@
             return harmonograph.getDrawingCanvas();
         }
 
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getHarmonographBrushCanvas === "function") {
+            return global.AppOpenWindows.getHarmonographBrushCanvas();
+        }
+
         return null;
     }
 
     function getCurrentHarmonograph() {
-        if (global.AppOpenWindows && typeof global.AppOpenWindows.openHarmonographWindow === "function") {
-            return global.AppOpenWindows.openHarmonographWindow();
+        if (global.AppOpenWindows && typeof global.AppOpenWindows.getHarmonographApi === "function") {
+            return global.AppOpenWindows.getHarmonographApi();
         }
 
         return null;
@@ -10504,6 +11106,7 @@
     }
 
     function destroy(board, paintHandlers, paintToolChangeHandlers) {
+        unregisterBoard(board);
         cancelFloatingPaste(board);
         cancelCropSession(board);
 
@@ -10570,6 +11173,7 @@
         }
     }
 
+    PaintBoard.getByElement = getBoardByElement;
     global.PaintBoard = PaintBoard;
     global.paintBoard = PaintBoard;
     syncSelectionFeatherWithLayersManager(currentSelectionFeatherOptions);

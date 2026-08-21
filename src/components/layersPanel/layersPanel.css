@@ -160,7 +160,16 @@
     font-weight: 400;
 }
 
+.layers-panel-label-container {
+    font-size: 11px;
+    font-weight: 400;
+}
+
 .layers-panel-row-selected .layers-panel-label {
+    font-weight: 700;
+}
+
+.layers-panel-row-selected .layers-panel-label-container {
     font-weight: 700;
 }
 
@@ -266,6 +275,7 @@
     margin-bottom: 4px;
 }
 
+.layers-panel-add-folder-btn,
 .layers-panel-add-mask-btn,
 .layers-panel-remove-mask-btn {
     font-size: 13px;
@@ -274,7 +284,12 @@
     padding: 0 10px;
 }
 
+.layers-panel-add-folder-btn {
+    height: 22px;
+}
+
 .layers-panel-remove-mask-btn {
+    font-size: 11px;
     margin-right: 0;
 }
 
@@ -291,4 +306,68 @@
     color: #888888;
     cursor: default;
     opacity: 0.65;
+}
+
+/* Folder tree: nested <ul class="layers-panel-level"> per folder. Indentation
+   is applied to the content after the fixed visibility column in JS, keeping
+   every eye icon aligned at the left like the reference panel. */
+.layers-panel-level {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.layers-panel-node {
+    margin: 0;
+}
+
+/* Folder rows are a deliberately slimmer, 32px-high design built from the
+   three 32px cells in folders-sprite.png - explicitly not the paint row's
+   grid (thumbnails, mask controls, opacity), which stays untouched. */
+.layers-panel-folder-row {
+    border-bottom: 0;
+    box-sizing: border-box;
+    box-shadow: inset 0 -1px 0 #8f8f8f;
+    gap: 0;
+    grid-template-columns: 28px auto 32px minmax(40px, 1fr) 24px;
+    height: 32px;
+    padding: 0 8px 0 4px;
+}
+
+.layers-panel-folder-row:not(.layers-panel-row-fixed),
+.layers-panel-folder-row:not(.layers-panel-row-fixed):active {
+    cursor: default;
+}
+
+.layers-panel-disclosure,
+.layers-panel-folder-icon {
+    background-image: url("./folders-sprite.png");
+    background-repeat: no-repeat;
+    height: 32px;
+    width: 32px;
+}
+
+.layers-panel-disclosure {
+    background-color: transparent;
+    border: 0;
+    cursor: pointer;
+    padding: 0;
+}
+
+.layers-panel-disclosure-collapsed {
+    background-position: 0 0;
+}
+
+.layers-panel-disclosure-expanded {
+    background-position: -32px 0;
+}
+
+.layers-panel-folder-icon {
+    background-position: -64px 0;
+}
+
+/* Shown while a drag hovers the middle band of a folder row (the "drop
+   inside, at the top" target) instead of the before/after line indicator. */
+.layers-panel-folder-row-drop-target {
+    box-shadow: inset 0 0 0 2px #087ccf;
 }

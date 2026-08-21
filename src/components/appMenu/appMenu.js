@@ -100,7 +100,7 @@
                     { label: "Paint Tools", action: "openPaintTools" },
                     { label: "Layers", action: "openLayers" },
                     { type: "separator" },
-                    { label: "Color Picker", action: "openColorPicker" },
+                    { label: "Crazy Color Picker", action: "openColorPicker" },
                     { label: "Big Color Picker", action: "openBigColorPicker" },
                     { label: "The Global Goals", action: "openGlobalGoalsPicker" },
                     { label: "Random Lines", action: "openRandomLinesDesigner" },

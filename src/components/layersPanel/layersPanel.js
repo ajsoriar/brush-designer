@@ -2,6 +2,80 @@
 
     "use strict";
 
+    // Mirrors PaintBoardLayersManager's constants (src/components/paintBoard/layersManager.js).
+    // The panel is a self-contained UI view (see the module comment in
+    // layersManager.js) so it keeps its own copy of this tiny vocabulary and
+    // its own tree helpers below instead of importing the board module.
+    var LAYER_TYPE_PAINT = "paint";
+    var LAYER_TYPE_FOLDER = "folder";
+
+    function isFolderNode(layer) {
+        return !!layer && layer.layerType === LAYER_TYPE_FOLDER;
+    }
+
+    function getNodeParentId(layer) {
+        return (layer && layer.parentId) || null;
+    }
+
+    // Direct children of parentId (null for root), top-first - the same
+    // order renderLayers has always used for the flat list.
+    function getChildNodes(layers, parentId) {
+        var normalizedParentId = parentId || null;
+
+        return layers.filter(function(layer) {
+            return getNodeParentId(layer) === normalizedParentId;
+        }).sort(function(a, b) {
+            return getOrderFromBottom(b) - getOrderFromBottom(a);
+        });
+    }
+
+    // True when reparenting nodeId under candidateParentId would create a
+    // cycle: candidateParentId is nodeId itself, or already lives inside
+    // nodeId's own subtree. Mirrors layersManager.js's isSelfOrDescendant -
+    // duplicated rather than imported, per this module's existing pattern of
+    // keeping its own copy of the tiny hierarchy vocabulary it needs.
+    function isSelfOrDescendantLocal(layers, nodeId, candidateParentId) {
+        var current;
+        var parentId;
+        var seen = {};
+
+        if (!candidateParentId) {
+            return false;
+        }
+        if (candidateParentId === nodeId) {
+            return true;
+        }
+
+        current = getLayerById(layers, candidateParentId);
+        while (current && !seen[current.id]) {
+            seen[current.id] = true;
+            parentId = getNodeParentId(current);
+            if (parentId === nodeId) {
+                return true;
+            }
+            current = parentId ? getLayerById(layers, parentId) : null;
+        }
+
+        return false;
+    }
+
+    // Layers arriving from the board only carry per-node `active`/`selected`
+    // booleans, not a separate "focused node" id (only paint layers ever get
+    // `active`). When the whole selection is exactly one folder, that folder
+    // is unambiguously the focused row; otherwise fall back to whichever
+    // paint layer the existing active/selected inference already found.
+    function deriveActiveNodeId(layers, fallbackActiveLayerId) {
+        var selected = layers.filter(function(layer) {
+            return layer.selected;
+        });
+
+        if (selected.length === 1 && isFolderNode(selected[0])) {
+            return selected[0].id;
+        }
+
+        return fallbackActiveLayerId;
+    }
+
     var DEFAULTS = {
         id: null,
         containerId: null,
@@ -11,14 +85,19 @@
         boardHeight: 600,
         thumbnailMaxSize: 75,
         activeLayerId: null,
+        activeNodeId: null,
         onActiveLayerChange: null,
+        onActiveNodeChange: null,
+        onFolderExpandedChange: null,
         onSelectionChange: null,
         onLayerBlockedChange: null,
+        onLayerLabelChange: null,
         onLayerMaskChange: null,
         onLayerMaskLinkChange: null,
         onLayerVisibilityChange: null,
         onLayerOpacityChange: null,
         onLayersReorder: null,
+        onLayerHierarchyChange: null,
         // The panel no longer owns any default layers stack. Layers are data that
         // belong to each board (document): a board creates its own layers and feeds
         // them to this panel through the setLayers() API. The structure below is kept
@@ -48,9 +127,11 @@
         var list = document.createElement("ul");
         var component;
         var activeLayerId;
+        var activeNodeId;
         var selectedLayerIds;
         var activePreview = "board";
         var thumbnailSources = {};
+        var visibleNodeOrder = [];
 
         config.layers = (options && options.layers ? options.layers : DEFAULTS.layers).map(function(layer) {
             var copy = cloneLayer(layer);
@@ -58,7 +139,6 @@
             if (copy.background) {
                 copy.blocked = true;
             }
-            copy.opacity = normalizeLayerOpacity(copy.opacity);
 
             return copy;
         });
@@ -69,13 +149,16 @@
             ((config.layers.filter(function(layer) {
                 return layer.selected;
             })[0] || config.layers[0] || {}).id || null);
+        activeNodeId = getLayerById(config.layers, config.activeNodeId) ?
+            config.activeNodeId :
+            deriveActiveNodeId(config.layers, activeLayerId);
         selectedLayerIds = config.layers.filter(function(layer) {
             return layer.selected;
         }).map(function(layer) {
             return layer.id;
         });
-        if (activeLayerId && selectedLayerIds.indexOf(activeLayerId) < 0) {
-            selectedLayerIds.push(activeLayerId);
+        if (activeNodeId && selectedLayerIds.indexOf(activeNodeId) < 0) {
+            selectedLayerIds.push(activeNodeId);
         }
         activePreview = getInitialActivePreview();
 
@@ -83,8 +166,12 @@
         element.className = "layers-panel";
         element.style.width = config.width + "px";
         element.style.height = config.height + "px";
-        list.className = "layers-panel-list";
+        list.className = "layers-panel-list layers-panel-level";
+        list.setAttribute("role", "tree");
         list.setAttribute("aria-label", "Layers");
+        list.setAttribute("data-level", "1");
+        list.setAttribute("data-name", "Layers");
+        list.setAttribute("data-id", element.id + "-root");
 
         element.appendChild(list);
         container.appendChild(element);
@@ -106,7 +193,7 @@
                     return cloneLayer(layer);
                 });
             },
-            setLayers: function(layers) {
+            setLayers: function(layers, focusedNodeId) {
                 if (!layers || typeof layers.length !== "number") {
                     return false;
                 }
@@ -117,7 +204,6 @@
                     if (copy.background) {
                         copy.blocked = true;
                     }
-                    copy.opacity = normalizeLayerOpacity(copy.opacity);
 
                     return copy;
                 });
@@ -126,13 +212,16 @@
                 })[0] || config.layers.filter(function(layer) {
                     return layer.selected;
                 })[0] || config.layers[0] || {}).id || null;
+                activeNodeId = getLayerById(config.layers, focusedNodeId) ?
+                    focusedNodeId :
+                    deriveActiveNodeId(config.layers, activeLayerId);
                 selectedLayerIds = config.layers.filter(function(layer) {
                     return layer.selected;
                 }).map(function(layer) {
                     return layer.id;
                 });
-                if (activeLayerId && selectedLayerIds.indexOf(activeLayerId) < 0) {
-                    selectedLayerIds.push(activeLayerId);
+                if (activeNodeId && selectedLayerIds.indexOf(activeNodeId) < 0) {
+                    selectedLayerIds.push(activeNodeId);
                 }
                 activePreview = getInitialActivePreview();
                 renderLayers();
@@ -143,6 +232,12 @@
             },
             getActiveLayer: function() {
                 return getLayerById(config.layers, activeLayerId);
+            },
+            getActiveNodeId: function() {
+                return activeNodeId;
+            },
+            getActiveNode: function() {
+                return getLayerById(config.layers, activeNodeId);
             },
             getSelectedLayerIds: function() {
                 return selectedLayerIds.slice();
@@ -158,7 +253,13 @@
                 return activePreview;
             },
             setActiveLayer: function(layerId, additive) {
-                return setActiveLayer(layerId, "board", additive === true);
+                return setActiveNode(layerId, "board", additive === true);
+            },
+            setActiveNode: function(nodeId, additive) {
+                return setActiveNode(nodeId, "board", additive === true);
+            },
+            toggleFolderExpanded: function(folderId) {
+                return toggleFolderExpanded(folderId);
             },
             getActiveLayerOpacity: function() {
                 var activeLayer = getLayerById(config.layers, activeLayerId);
@@ -208,6 +309,9 @@
             },
             toggleActiveLayerBlocked: function() {
                 return toggleActiveLayerBlocked();
+            },
+            toggleActiveNodeBlocked: function() {
+                return toggleActiveNodeBlocked();
             },
             removeActiveLayer: function() {
                 return removeActiveLayer();
@@ -259,80 +363,269 @@
             return "board";
         }
 
+        // Renders config.layers as a tree instead of a flat list: a folder's
+        // children live in a nested <ul class="layers-panel-level"> inside its
+        // own <li>, present only while the folder is expanded. visibleNodeOrder
+        // is rebuilt top-first in the same pass, in exactly the order a
+        // sighted user sees rows on screen (collapsed folders contribute their
+        // own row but not their hidden children), so arrow-key navigation can
+        // walk it directly without re-deriving visibility.
         function renderLayers() {
-            var ordered = config.layers.slice().sort(function(a, b) {
-                return getOrderFromBottom(b) - getOrderFromBottom(a);
-            });
-
+            visibleNodeOrder = [];
             list.innerHTML = "";
-            ordered.forEach(function(layer) {
-                list.appendChild(createLayerRow(
-                    layer,
-                    setActiveLayer,
-                    setActivePreview,
-                    toggleLayerVisibility,
-                    toggleLayerMaskLink
-                ));
-            });
+            renderLevel(list, null, 1, false);
             syncActiveLayer();
             syncActivePreview();
             syncThumbnailSizes();
         }
 
-        function setActiveLayer(layerId, preview, additive) {
-            var layer = getLayerById(config.layers, layerId);
+        function renderLevel(containerElement, parentId, level, ancestorHidden) {
+            var isAncestorHidden = ancestorHidden === true;
+
+            getChildNodes(config.layers, parentId).forEach(function(layer) {
+                var node = isFolderNode(layer) ?
+                    createFolderNode(layer, level, isAncestorHidden) :
+                    createPaintNode(layer, level, isAncestorHidden);
+                var childList;
+
+                containerElement.appendChild(node);
+                visibleNodeOrder.push(layer.id);
+
+                if (isFolderNode(layer) && layer.expanded !== false) {
+                    childList = document.createElement("ul");
+                    childList.className = "layers-panel-level";
+                    childList.setAttribute("role", "group");
+                    childList.setAttribute("data-level", String(level + 1));
+                    childList.setAttribute("data-name", layer.label || "Group");
+                    childList.setAttribute("data-id", (layer.id || "") + "-children");
+                    childList.setAttribute("data-parent-id", layer.id);
+                    node.appendChild(childList);
+                    renderLevel(childList, layer.id, level + 1, isAncestorHidden || layer.visible === false);
+                }
+            });
+        }
+
+        // Only the visibility button is dimmed when parent folder is hidden.
+        function applyAncestorHiddenDimming(row, ancestorHidden) {
+            var visButton = row.querySelector(".layers-panel-visibility");
+            if (visButton) {
+                visButton.style.opacity = ancestorHidden ? "0.3" : "1";
+            }
+        }
+
+        // Wraps the existing paint row (unchanged look/behavior) in the
+        // tree-item <li> that carries ARIA/tree state, per the derived-DOM
+        // contract: row styling stays on the inner <div>, never the <li>, so
+        // a folder's nested child list never inherits row grid/selection.
+        function createPaintNode(layer, level, ancestorHidden) {
+            var node = document.createElement("li");
+            var row = createLayerRow(
+                layer,
+                setActiveNode,
+                setActivePreview,
+                toggleLayerVisibility,
+                toggleLayerMaskLink,
+                updateLayerLabel,
+                level
+            );
+
+            node.className = "layers-panel-node layers-panel-paint-node";
+            node.setAttribute("data-layer-id", layer.id || "");
+            node.setAttribute("data-layer-type", "paint");
+            configureTreeItem(node, layer, level);
+            applyAncestorHiddenDimming(row, ancestorHidden);
+            node.appendChild(row);
+            return node;
+        }
+
+        function createFolderNode(layer, level, ancestorHidden) {
+            var node = document.createElement("li");
+            var row = createFolderRow(
+                layer,
+                setActiveNode,
+                toggleLayerVisibility,
+                toggleFolderExpanded,
+                updateLayerLabel,
+                level
+            );
+
+            node.className = "layers-panel-node layers-panel-folder-node";
+            node.setAttribute("data-layer-id", layer.id || "");
+            node.setAttribute("data-layer-type", "folder");
+            node.setAttribute("aria-expanded", layer.expanded !== false ? "true" : "false");
+            configureTreeItem(node, layer, level);
+            applyAncestorHiddenDimming(row, ancestorHidden);
+            node.appendChild(row);
+            return node;
+        }
+
+        // Shared treeitem wiring for both node types: level/selection ARIA,
+        // roving tabindex (fixed up again in syncActiveLayer once the whole
+        // tree is in the DOM), and keyboard navigation. Click-to-select stays
+        // on the inner row (unchanged for paint rows); this only adds the
+        // keys a mouse can't reach.
+        function configureTreeItem(node, layer, level) {
+            node.setAttribute("role", "treeitem");
+            node.setAttribute("aria-level", String(level));
+            node.addEventListener("keydown", function(event) {
+                handleTreeItemKeydown(event, layer);
+            });
+        }
+
+        function handleTreeItemKeydown(event, layer) {
+            var currentIndex = visibleNodeOrder.indexOf(layer.id);
+            var parentId;
+
+            if (event.target && event.target.tagName === "INPUT") {
+                return;
+            }
+
+            switch (event.key) {
+                case "Enter":
+                case " ":
+                    event.preventDefault();
+                    setActiveNode(layer.id, "board", event.shiftKey);
+                    return;
+                case "ArrowDown":
+                    event.preventDefault();
+                    focusVisibleNodeAt(currentIndex + 1);
+                    return;
+                case "ArrowUp":
+                    event.preventDefault();
+                    focusVisibleNodeAt(currentIndex - 1);
+                    return;
+                case "ArrowRight":
+                    event.preventDefault();
+                    if (isFolderNode(layer)) {
+                        if (layer.expanded === false) {
+                            toggleFolderExpanded(layer.id);
+                        } else {
+                            focusVisibleNodeAt(currentIndex + 1);
+                        }
+                    }
+                    return;
+                case "ArrowLeft":
+                    event.preventDefault();
+                    if (isFolderNode(layer) && layer.expanded !== false) {
+                        toggleFolderExpanded(layer.id);
+                        return;
+                    }
+                    parentId = getNodeParentId(layer);
+                    if (parentId) {
+                        focusNodeById(parentId);
+                    }
+                    return;
+                default:
+            }
+        }
+
+        function focusVisibleNodeAt(index) {
+            if (index < 0 || index >= visibleNodeOrder.length) {
+                return;
+            }
+            focusNodeById(visibleNodeOrder[index]);
+        }
+
+        function focusNodeById(nodeId) {
+            var target = list.querySelector('.layers-panel-node[data-layer-id="' + nodeId + '"]');
+
+            if (target) {
+                target.tabIndex = 0;
+                target.focus();
+            }
+        }
+
+        // Folders start expanded (per the folders data contract) unless
+        // explicitly collapsed; toggling only changes this one flag, never
+        // selection or descendant visibility flags.
+        function toggleFolderExpanded(folderId) {
+            var layer = getLayerById(config.layers, folderId);
+            var wasExpanded;
+
+            if (!layer || !isFolderNode(layer)) {
+                return false;
+            }
+
+            wasExpanded = layer.expanded !== false;
+            layer.expanded = !wasExpanded;
+            renderLayers();
+            if (typeof config.onFolderExpandedChange === "function") {
+                config.onFolderExpandedChange(layer, layer.expanded, component);
+            }
+            return true;
+        }
+
+        // Type-agnostic sibling of the old setActiveLayer: nodeId may be a
+        // paint layer or a folder. activeNodeId (the focused row) always
+        // follows nodeId; activeLayerId (the paint target, used by
+        // getActiveLayer()/onActiveLayerChange for backward compatibility)
+        // only follows it when nodeId resolves to a paint layer, exactly
+        // like board.activeLayerId never redirecting to a folder.
+        function setActiveNode(nodeId, preview, additive) {
+            var node = getLayerById(config.layers, nodeId);
+            var previousActiveNodeId = activeNodeId;
             var previousActiveLayerId = activeLayerId;
             var previousActivePreview = activePreview;
+            var nodeChanged;
             var layerChanged;
             var selectionChanged = false;
             var selectedIndex;
 
-            if (!layer) {
+            if (!node) {
                 return false;
             }
 
             if (additive) {
-                selectedIndex = selectedLayerIds.indexOf(layerId);
+                selectedIndex = selectedLayerIds.indexOf(nodeId);
                 if (selectedIndex >= 0 && selectedLayerIds.length > 1) {
                     selectedLayerIds.splice(selectedIndex, 1);
                     selectionChanged = true;
-                    if (activeLayerId === layerId) {
-                        activeLayerId = selectedLayerIds[selectedLayerIds.length - 1];
+                    if (activeNodeId === nodeId) {
+                        activeNodeId = selectedLayerIds[selectedLayerIds.length - 1];
                     }
                 } else if (selectedIndex < 0) {
-                    selectedLayerIds.push(layerId);
-                    activeLayerId = layerId;
+                    selectedLayerIds.push(nodeId);
+                    activeNodeId = nodeId;
                     selectionChanged = true;
                 }
             } else {
                 selectionChanged = selectedLayerIds.length !== 1 ||
-                    selectedLayerIds[0] !== layerId;
-                selectedLayerIds = [layerId];
-                activeLayerId = layerId;
+                    selectedLayerIds[0] !== nodeId;
+                selectedLayerIds = [nodeId];
+                activeNodeId = nodeId;
             }
 
+            nodeChanged = previousActiveNodeId !== activeNodeId;
+            node = getLayerById(config.layers, activeNodeId);
+            if (!isFolderNode(node)) {
+                activeLayerId = activeNodeId;
+                activePreview = preview === "mask" && node.mask ? "mask" : "board";
+            }
             layerChanged = previousActiveLayerId !== activeLayerId;
-            layer = getLayerById(config.layers, activeLayerId);
-            activePreview = preview === "mask" && layer.mask ? "mask" : "board";
+
             syncActiveLayer();
             syncActivePreview();
-            if ((layerChanged || previousActivePreview !== activePreview) &&
-                typeof config.onActiveLayerChange === "function") {
-                config.onActiveLayerChange(layer, activePreview, component);
+            if (nodeChanged && typeof config.onActiveNodeChange === "function") {
+                config.onActiveNodeChange(node, component);
             }
-            if ((selectionChanged || layerChanged) &&
+            if (!isFolderNode(node) &&
+                (layerChanged || previousActivePreview !== activePreview) &&
+                typeof config.onActiveLayerChange === "function") {
+                config.onActiveLayerChange(node, activePreview, component);
+            }
+            if ((selectionChanged || nodeChanged) &&
                 typeof config.onSelectionChange === "function") {
                 config.onSelectionChange(
                     component.getSelectedLayers(),
-                    layer,
+                    node,
                     component
                 );
             }
             return true;
         }
 
-        function setActivePreview(layerId, preview, additive) {
-            return setActiveLayer(layerId, preview, additive);
+        function setActivePreview(nodeId, preview, additive) {
+            return setActiveNode(nodeId, preview, additive);
         }
 
         function toggleLayerVisibility(layerId) {
@@ -348,6 +641,23 @@
 
             if (typeof config.onLayerVisibilityChange === "function") {
                 config.onLayerVisibilityChange(layer, visible, component);
+            }
+
+            renderLayers();
+            return true;
+        }
+
+        function updateLayerLabel(layerId, newLabel) {
+            var layer = getLayerById(config.layers, layerId);
+
+            if (!layer) {
+                return false;
+            }
+
+            layer.label = newLabel;
+
+            if (typeof config.onLayerLabelChange === "function") {
+                config.onLayerLabelChange(layer, newLabel, component);
             }
 
             renderLayers();
@@ -376,6 +686,8 @@
 
             layer = extend({
                 id: createLayerId(),
+                layerType: LAYER_TYPE_PAINT,
+                parentId: null,
                 label: createLayerLabel(),
                 visible: true,
                 opacity: 100,
@@ -388,7 +700,7 @@
 
             config.layers.push(layer);
             renderLayers();
-            setActiveLayer(layer.id, "board", false);
+            setActiveNode(layer.id, "board", false);
             return extend({}, layer);
         }
 
@@ -412,6 +724,7 @@
                 findLayerByOrder(activeOrder) ||
                 config.layers[0] || null;
             activeLayerId = nextLayer ? nextLayer.id : null;
+            activeNodeId = activeLayerId;
             selectedLayerIds = nextLayer ? [nextLayer.id] : [];
             activePreview = "board";
             renderLayers();
@@ -485,6 +798,25 @@
             return true;
         }
 
+        // Type-agnostic sibling of toggleActiveLayerBlocked: the focused row
+        // may be a folder. Locking a folder is purely structural (inherited
+        // by its descendants at read time, per isEffectivelyBlocked) - it
+        // never touches any descendant's own blocked flag.
+        function toggleActiveNodeBlocked() {
+            var node = getLayerById(config.layers, activeNodeId);
+
+            if (!node || node.background) {
+                return false;
+            }
+
+            node.blocked = !node.blocked;
+            renderLayers();
+            if (typeof config.onLayerBlockedChange === "function") {
+                config.onLayerBlockedChange(node, node.blocked, component);
+            }
+            return true;
+        }
+
         function setLayerOpacity(layerId, opacity) {
             var layer = getLayerById(config.layers, layerId);
             var normalized;
@@ -550,10 +882,19 @@
             return null;
         }
 
+        // Hierarchy-aware drag and drop: dropping before/after a row reorders
+        // within that row's own parent; dropping on the middle 50% of a
+        // folder row moves the dragged node(s) inside it, at the top. The DOM
+        // is never read back as the model - a single descriptor
+        // {targetParentId, targetBeforeId, insertAfter} is computed from
+        // pointer position and handed to onLayerHierarchyChange; the board
+        // (moveLayerNode/moveLayerNodes) is the only thing that actually
+        // mutates order/parentId, and the panel re-renders from its next
+        // setLayers() call.
         function setupDragAndDrop() {
             var dropIndicator = document.createElement("li");
-            var draggedLayerId = null;
-            var dropIndex = null;
+            var draggedNodeIds = null;
+            var currentDescriptor = null;
             var dropAccepted = false;
 
             dropIndicator.className = "layers-panel-drop-indicator";
@@ -564,8 +905,10 @@
                 var row = getRowFromEvent(event);
                 var layer;
 
-                if (event.target && event.target.closest &&
-                    event.target.closest(".layers-panel-mask-connector")) {
+                if (event.target && event.target.closest && (
+                    event.target.closest(".layers-panel-mask-connector") ||
+                    event.target.closest(".layers-panel-disclosure")
+                )) {
                     event.preventDefault();
                     return;
                 }
@@ -580,30 +923,42 @@
                 if (!dropIndicator.parentNode) {
                     list.appendChild(dropIndicator);
                 }
-                draggedLayerId = row.getAttribute("data-layer-id") || null;
-                dropIndex = null;
+
+                // Dragging a row that's part of a multi-selection moves the
+                // whole selection together; dragging any other row starts a
+                // fresh single-node drag regardless of what else is selected.
+                draggedNodeIds = (selectedLayerIds.indexOf(layer.id) >= 0 && selectedLayerIds.length > 1) ?
+                    selectedLayerIds.slice() :
+                    [layer.id];
+                currentDescriptor = null;
                 dropAccepted = false;
-                row.classList.add("layers-panel-row-dragging");
+                draggedNodeIds.forEach(function(id) {
+                    var draggedRow = list.querySelector('.layers-panel-row[data-layer-id="' + id + '"]');
+
+                    if (draggedRow) {
+                        draggedRow.classList.add("layers-panel-row-dragging");
+                    }
+                });
                 if (event.dataTransfer) {
                     event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", draggedLayerId || "");
+                    event.dataTransfer.setData("text/plain", layer.id);
                 }
             });
 
             list.addEventListener("dragover", function(event) {
-                if (!draggedLayerId) {
+                if (!draggedNodeIds) {
                     return;
                 }
                 event.preventDefault();
                 if (event.dataTransfer) {
                     event.dataTransfer.dropEffect = "move";
                 }
-                dropIndex = getDropIndex(event.clientY);
-                showDropIndicator(dropIndex);
+                currentDescriptor = computeDropDescriptor(event.clientY);
+                showDropFeedback(currentDescriptor);
             });
 
             list.addEventListener("drop", function(event) {
-                if (!draggedLayerId || dropIndex === null) {
+                if (!draggedNodeIds || !currentDescriptor || !currentDescriptor.valid) {
                     return;
                 }
                 event.preventDefault();
@@ -612,110 +967,203 @@
 
             list.addEventListener("dragleave", function(event) {
                 if (!list.contains(event.relatedTarget)) {
-                    hideDropIndicator();
+                    hideDropFeedback();
                 }
             });
 
             list.addEventListener("dragend", function() {
-                var dragging = list.querySelector(".layers-panel-row-dragging");
+                var draggingRows = list.querySelectorAll(".layers-panel-row-dragging");
+                var descriptor = currentDescriptor;
+                var movedIds = draggedNodeIds;
 
-                if (dragging) {
-                    dragging.classList.remove("layers-panel-row-dragging");
+                Array.prototype.forEach.call(draggingRows, function(row) {
+                    row.classList.remove("layers-panel-row-dragging");
+                });
+                hideDropFeedback();
+
+                if (dropAccepted && descriptor && descriptor.valid &&
+                    typeof config.onLayerHierarchyChange === "function") {
+                    config.onLayerHierarchyChange({
+                        nodeIds: movedIds,
+                        targetParentId: descriptor.targetParentId,
+                        targetBeforeId: descriptor.targetBeforeId,
+                        insertAfter: !!descriptor.insertAfter
+                    }, component);
                 }
-                hideDropIndicator();
-                if (dropAccepted && applyDropOrder(draggedLayerId, dropIndex)) {
-                    renderLayers();
-                }
-                if (dropAccepted && typeof config.onLayersReorder === "function") {
-                    config.onLayersReorder(component.getLayers(), component);
-                }
-                draggedLayerId = null;
-                dropIndex = null;
+
+                draggedNodeIds = null;
+                currentDescriptor = null;
                 dropAccepted = false;
             });
 
-            function getDropIndex(y) {
-                var rows = list.querySelectorAll(".layers-panel-row");
-                var lastMovableIndex = getBackgroundRowIndex(rows);
-                var index;
+            // Resolves pointer Y to one of three target descriptors: before/
+            // after a row (reorder within that row's own parent) or, for the
+            // middle band of a folder row, inside that folder at the top.
+            // Hovering past the last row targets root, just above Background
+            // (root's own "bottom", since Background can never be a sibling
+            // reference for an after-drop and always occupies that slot).
+            function computeDropDescriptor(clientY) {
+                var row = findRowElementAt(clientY);
+                var backgroundLayer;
+                var backgroundRow;
+                var layer;
+                var rect;
+                var relativeY;
+                var level;
 
-                for (index = 0; index < lastMovableIndex; index += 1) {
-                    if (y < rows[index].getBoundingClientRect().top + rows[index].offsetHeight / 2) {
-                        return index;
-                    }
+                if (!row) {
+                    backgroundLayer = config.layers.filter(function(l) {
+                        return l.background;
+                    })[0] || null;
+                    backgroundRow = backgroundLayer ?
+                        list.querySelector('.layers-panel-row[data-layer-id="' + backgroundLayer.id + '"]') :
+                        null;
+                    return finalizeDescriptor({
+                        targetParentId: null,
+                        targetBeforeId: backgroundLayer ? backgroundLayer.id : null,
+                        insertAfter: false,
+                        mode: "before",
+                        indicatorRow: backgroundRow,
+                        level: 1
+                    });
                 }
-                return lastMovableIndex;
+
+                layer = getLayerById(config.layers, row.getAttribute("data-layer-id"));
+                if (!layer) {
+                    return { valid: false };
+                }
+
+                rect = row.getBoundingClientRect();
+                relativeY = rect.height ? (clientY - rect.top) / rect.height : 0.5;
+                level = Number(
+                    row.closest(".layers-panel-node") && row.closest(".layers-panel-node").getAttribute("aria-level")
+                ) || 1;
+
+                if (isFolderNode(layer) && relativeY >= 0.25 && relativeY <= 0.75) {
+                    return finalizeDescriptor({
+                        targetParentId: layer.id,
+                        targetBeforeId: null,
+                        insertAfter: false,
+                        mode: "inside",
+                        indicatorRow: row,
+                        level: level + 1
+                    });
+                }
+
+                if (relativeY < 0.5) {
+                    return finalizeDescriptor({
+                        targetParentId: getNodeParentId(layer),
+                        targetBeforeId: layer.id,
+                        insertAfter: false,
+                        mode: "before",
+                        indicatorRow: row,
+                        level: level
+                    });
+                }
+
+                return finalizeDescriptor({
+                    targetParentId: getNodeParentId(layer),
+                    targetBeforeId: layer.id,
+                    insertAfter: true,
+                    mode: "after",
+                    indicatorRow: row,
+                    level: level
+                });
             }
 
-            function showDropIndicator(index) {
-                var rows = list.querySelectorAll(".layers-panel-row");
-                var top;
+            function finalizeDescriptor(descriptor) {
+                descriptor.valid = isDropDescriptorValid(descriptor);
+                return descriptor;
+            }
 
-                if (!rows.length) {
+            // Board-side moveLayerNode/moveLayerNodes is the final authority
+            // (it re-validates everything), but showing a "valid" indicator
+            // over a target that is certain to be rejected is confusing, so
+            // the same core rules (no self/descendant parenting, nothing
+            // after Background) are checked here too.
+            function isDropDescriptorValid(descriptor) {
+                var referenceLayer;
+
+                if (!draggedNodeIds || !draggedNodeIds.length) {
+                    return false;
+                }
+                if (draggedNodeIds.indexOf(descriptor.targetParentId) >= 0) {
+                    return false;
+                }
+                if (descriptor.targetBeforeId && draggedNodeIds.indexOf(descriptor.targetBeforeId) >= 0) {
+                    return false;
+                }
+                if (descriptor.targetBeforeId) {
+                    referenceLayer = getLayerById(config.layers, descriptor.targetBeforeId);
+                    if (referenceLayer && referenceLayer.background && descriptor.insertAfter) {
+                        return false;
+                    }
+                }
+
+                return draggedNodeIds.every(function(id) {
+                    return !isSelfOrDescendantLocal(config.layers, id, descriptor.targetParentId);
+                });
+            }
+
+            function findRowElementAt(clientY) {
+                var rows = Array.prototype.slice.call(list.querySelectorAll(".layers-panel-row"));
+                var index;
+                var rect;
+
+                for (index = 0; index < rows.length; index += 1) {
+                    rect = rows[index].getBoundingClientRect();
+                    if (clientY >= rect.top && clientY <= rect.bottom) {
+                        return rows[index];
+                    }
+                }
+                return null;
+            }
+
+            function showDropFeedback(descriptor) {
+                clearFolderDropHighlight();
+                if (!descriptor.valid) {
+                    hideDropIndicator();
                     return;
                 }
-                if (index < rows.length) {
-                    top = rows[index].offsetTop;
-                } else {
-                    top = rows[rows.length - 1].offsetTop + rows[rows.length - 1].offsetHeight;
+                if (descriptor.mode === "inside") {
+                    hideDropIndicator();
+                    if (descriptor.indicatorRow) {
+                        descriptor.indicatorRow.classList.add("layers-panel-folder-row-drop-target");
+                    }
+                    return;
                 }
+                showDropIndicator(descriptor);
+            }
+
+            function hideDropFeedback() {
+                hideDropIndicator();
+                clearFolderDropHighlight();
+            }
+
+            function clearFolderDropHighlight() {
+                var highlighted = list.querySelectorAll(".layers-panel-folder-row-drop-target");
+
+                Array.prototype.forEach.call(highlighted, function(row) {
+                    row.classList.remove("layers-panel-folder-row-drop-target");
+                });
+            }
+
+            function showDropIndicator(descriptor) {
+                var top;
+
+                if (!descriptor.indicatorRow) {
+                    hideDropIndicator();
+                    return;
+                }
+                top = descriptor.indicatorRow.offsetTop +
+                    (descriptor.mode === "after" ? descriptor.indicatorRow.offsetHeight : 0);
                 dropIndicator.style.top = top + "px";
+                dropIndicator.style.left = (4 + Math.max(0, descriptor.level - 1) * 16) + "px";
                 dropIndicator.classList.add("layers-panel-drop-indicator-visible");
             }
 
             function hideDropIndicator() {
                 dropIndicator.classList.remove("layers-panel-drop-indicator-visible");
-            }
-
-            function applyDropOrder(layerId, targetIndex) {
-                var rows = Array.prototype.slice.call(list.querySelectorAll(".layers-panel-row"));
-                var backgroundIndex = getBackgroundRowIndex(rows);
-                var sourceIndex = -1;
-                var orderedLayers = rows.map(function(row) {
-                    return getLayerById(config.layers, row.getAttribute("data-layer-id"));
-                });
-                var movingLayer;
-                var index;
-
-                for (index = 0; index < rows.length; index += 1) {
-                    if (rows[index].getAttribute("data-layer-id") === layerId) {
-                        sourceIndex = index;
-                        break;
-                    }
-                }
-
-                if (sourceIndex < 0) {
-                    return false;
-                }
-                if (orderedLayers[sourceIndex].background) {
-                    return false;
-                }
-                targetIndex = Math.min(targetIndex, backgroundIndex);
-                movingLayer = orderedLayers.splice(sourceIndex, 1)[0];
-                if (targetIndex > sourceIndex) {
-                    targetIndex -= 1;
-                }
-                if (targetIndex === sourceIndex) {
-                    return false;
-                }
-                orderedLayers.splice(targetIndex, 0, movingLayer);
-                orderedLayers.forEach(function(layer, index) {
-                    layer["order-from-the-bottom"] = orderedLayers.length - 1 - index;
-                });
-                return true;
-            }
-
-            function getBackgroundRowIndex(rows) {
-                var index;
-                var layer;
-
-                for (index = 0; index < rows.length; index += 1) {
-                    layer = getLayerById(config.layers, rows[index].getAttribute("data-layer-id"));
-                    if (layer && layer.background) {
-                        return index;
-                    }
-                }
-                return rows.length;
             }
         }
 
@@ -736,21 +1184,30 @@
 
         function syncActiveLayer() {
             var rows = list.querySelectorAll(".layers-panel-row");
+            var nodes = list.querySelectorAll(".layers-panel-node");
 
             config.layers.forEach(function(layer) {
                 layer.active = layer.id === activeLayerId;
                 layer.selected = selectedLayerIds.indexOf(layer.id) >= 0;
             });
 
+            // Visual selection/active styling stays on the row div (unchanged
+            // CSS tokens); ARIA selected state and roving tabindex belong on
+            // the treeitem <li> instead, per the derived-DOM contract.
             Array.prototype.forEach.call(rows, function(row) {
                 var layerId = row.getAttribute("data-layer-id");
                 var selected = selectedLayerIds.indexOf(layerId) >= 0;
-                var active = layerId === activeLayerId;
 
                 row.classList.toggle("layers-panel-row-selected", selected);
-                row.classList.toggle("layers-panel-row-active", active);
-                row.setAttribute("aria-selected", selected ? "true" : "false");
-                row.tabIndex = active ? 0 : -1;
+                row.classList.toggle("layers-panel-row-active", layerId === activeNodeId);
+            });
+            Array.prototype.forEach.call(nodes, function(node) {
+                var layerId = node.getAttribute("data-layer-id");
+                var selected = selectedLayerIds.indexOf(layerId) >= 0;
+                var active = layerId === activeNodeId;
+
+                node.setAttribute("aria-selected", selected ? "true" : "false");
+                node.tabIndex = active ? 0 : -1;
             });
         }
 
@@ -817,18 +1274,20 @@
         }
     }
 
-    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle, onMaskLinkToggle) {
-        var item = document.createElement("li");
+    // Returns the inner row <div> only - the caller (createPaintNode) wraps it
+    // in the <li role="treeitem"> that carries tree/ARIA state, per the
+    // derived-DOM contract.
+    function createLayerRow(layer, onSelect, onPreviewSelect, onVisibilityToggle, onMaskLinkToggle, onLabelChange, level) {
+        var item = document.createElement("div");
         var visibility = document.createElement("button");
         var previews = document.createElement("span");
         var thumbnail = document.createElement("span");
         var maskConnector;
         var maskThumbnail;
-        var label = document.createElement("span");
+        var labelContainer = document.createElement("div");
         var lock = document.createElement("span");
 
         item.className = "layers-panel-row";
-        item.setAttribute("role", "option");
         item.setAttribute("draggable", layer.background ? "false" : "true");
         item.setAttribute("data-layer-id", layer.id || "");
         if (layer.background) {
@@ -837,12 +1296,6 @@
         item.addEventListener("click", function(event) {
             if (!event.target.closest(".layers-panel-thumbnail")) {
                 onSelect(layer.id, "board", event.shiftKey);
-            }
-        });
-        item.addEventListener("keydown", function(event) {
-            if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onSelect(layer.id, "board");
             }
         });
 
@@ -860,6 +1313,7 @@
         });
 
         previews.className = "layers-panel-previews";
+        previews.style.marginLeft = (Math.max(1, level || 1) - 1) * 16 + "px";
 
         thumbnail.className = "layers-panel-thumbnail";
         thumbnail.setAttribute("aria-label", "Edit Layer");
@@ -915,10 +1369,37 @@
             previews.appendChild(maskThumbnail);
         }
 
-        label.className = "layers-panel-label";
-        label.textContent = layer.label || "Layer";
-        if (layer.background) {
-            label.className += " layers-panel-label-background";
+        labelContainer.className = "layers-panel-label-container";
+        if (typeof onLabelChange === "function" && typeof global.EditableLabel === "function") {
+            try {
+                new global.EditableLabel(labelContainer, {
+                    value: layer.label || "Layer",
+                    allowEmpty: false,
+                    minCharacters: 1,
+                    maxCharacters: 100,
+                    autoSize: true,
+                    styleVariant: "minimal",
+                    onSuccess: function(newLabel) {
+                        onLabelChange(layer.id, newLabel);
+                    }
+                });
+            } catch (e) {
+                var label = document.createElement("span");
+                label.className = "layers-panel-label";
+                label.textContent = layer.label || "Layer";
+                if (layer.background) {
+                    label.className += " layers-panel-label-background";
+                }
+                labelContainer.appendChild(label);
+            }
+        } else {
+            var label = document.createElement("span");
+            label.className = "layers-panel-label";
+            label.textContent = layer.label || "Layer";
+            if (layer.background) {
+                label.className += " layers-panel-label-background";
+            }
+            labelContainer.appendChild(label);
         }
 
         lock.className = "layers-panel-lock";
@@ -929,9 +1410,99 @@
 
         item.appendChild(visibility);
         item.appendChild(previews);
-        item.appendChild(label);
+        item.appendChild(labelContainer);
         item.appendChild(lock);
         return item;
+    }
+
+    // Folder rows are a deliberately slimmer, thumbnail-less 32px design (the
+    // three folders-sprite.png cells are each 32x32) - explicitly out of scope
+    // is reusing the paint row's thumbnail/mask/opacity layout, which stays
+    // untouched. Visibility and lock reuse the same classes/icons as paint
+    // rows so their look and the shared .layers-panel-row selection/active
+    // styling stay consistent.
+    function createFolderRow(layer, onSelect, onVisibilityToggle, onToggleExpanded, onLabelChange, level) {
+        var row = document.createElement("div");
+        var disclosure = document.createElement("button");
+        var folderIcon = document.createElement("span");
+        var labelContainer = document.createElement("div");
+        var visibility = document.createElement("button");
+        var lock = document.createElement("span");
+        var expanded = layer.expanded !== false;
+
+        row.className = "layers-panel-row layers-panel-folder-row";
+        row.setAttribute("draggable", "true");
+        row.setAttribute("data-layer-id", layer.id || "");
+        row.addEventListener("click", function(event) {
+            if (!event.target.closest(".layers-panel-disclosure")) {
+                onSelect(layer.id, "board", event.shiftKey);
+            }
+        });
+
+        disclosure.type = "button";
+        disclosure.className = "layers-panel-disclosure " +
+            (expanded ? "layers-panel-disclosure-expanded" : "layers-panel-disclosure-collapsed");
+        disclosure.style.marginLeft = (Math.max(1, level || 1) - 1) * 16 + "px";
+        disclosure.setAttribute("draggable", "false");
+        disclosure.setAttribute("aria-label", expanded ? "Collapse group" : "Expand group");
+        disclosure.addEventListener("click", function(event) {
+            event.stopPropagation();
+            onToggleExpanded(layer.id);
+        });
+
+        folderIcon.className = "layers-panel-folder-icon";
+        folderIcon.setAttribute("aria-hidden", "true");
+
+        labelContainer.className = "layers-panel-label-container";
+        if (typeof onLabelChange === "function" && typeof global.EditableLabel === "function") {
+            try {
+                new global.EditableLabel(labelContainer, {
+                    value: layer.label || "Group",
+                    allowEmpty: false,
+                    minCharacters: 1,
+                    maxCharacters: 100,
+                    autoSize: true,
+                    styleVariant: "minimal",
+                    onSuccess: function(newLabel) {
+                        onLabelChange(layer.id, newLabel);
+                    }
+                });
+            } catch (e) {
+                var label = document.createElement("span");
+                label.className = "layers-panel-label";
+                label.textContent = layer.label || "Group";
+                labelContainer.appendChild(label);
+            }
+        } else {
+            var label = document.createElement("span");
+            label.className = "layers-panel-label";
+            label.textContent = layer.label || "Group";
+            labelContainer.appendChild(label);
+        }
+
+        visibility.type = "button";
+        visibility.className = "layers-panel-visibility";
+        visibility.setAttribute("aria-label", layer.visible === false ? "Hidden" : "Visible");
+        visibility.className += layer.visible !== false ?
+            " layers-panel-visibility-on" :
+            " layers-panel-visibility-off";
+        visibility.addEventListener("click", function(event) {
+            event.stopPropagation();
+            onVisibilityToggle(layer.id);
+        });
+
+        lock.className = "layers-panel-lock";
+        if (layer.blocked) {
+            lock.className += " layers-panel-lock-on";
+            lock.setAttribute("aria-label", "Blocked");
+        }
+
+        row.appendChild(visibility);
+        row.appendChild(disclosure);
+        row.appendChild(folderIcon);
+        row.appendChild(labelContainer);
+        row.appendChild(lock);
+        return row;
     }
 
     function createThumbnailCanvas() {
@@ -1022,13 +1593,26 @@
         return target;
     }
 
+    // Normalizes incoming legacy data: a layer with no layerType is a paint
+    // layer, a missing parentId means root. The board is expected to have
+    // already repaired anything worse (cycles, unknown parents, duplicate
+    // ids) before calling setLayers(); this only fills in defaults so old
+    // saved layers (and the panel's own tests) don't need every field.
     function cloneLayer(layer) {
         var clone = extend({}, layer);
 
         if (layer.mask && typeof layer.mask === "object") {
             clone.mask = extend({}, layer.mask);
         }
-        clone.opacity = normalizeLayerOpacity(clone.opacity);
+        clone.layerType = layer.layerType === LAYER_TYPE_FOLDER ?
+            LAYER_TYPE_FOLDER :
+            LAYER_TYPE_PAINT;
+        clone.parentId = layer.parentId || null;
+        if (clone.layerType === LAYER_TYPE_FOLDER) {
+            clone.expanded = layer.expanded !== false;
+        } else {
+            clone.opacity = normalizeLayerOpacity(clone.opacity);
+        }
         return clone;
     }
 

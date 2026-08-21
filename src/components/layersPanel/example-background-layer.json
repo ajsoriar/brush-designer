@@ -1,5 +1,7 @@
 {
     "id": "background",
+    "layerType": "paint",
+    "parentId": null,
     "label": "Background",
     "visible": true,
     "blocked": true,

@@ -1,5 +1,7 @@
 {
     "id": "layer-3",
+    "layerType": "paint",
+    "parentId": null,
     "label": "Layer 3",
     "visible": true,
     "blocked": false,

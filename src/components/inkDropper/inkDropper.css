@@ -1,0 +1,58 @@
+/* Magnifier that follows the pointer while the INK-DROPPER tool is active.
+   Positioned from JS with a transform; the pointer is pinned to the bottom left
+   corner of this box, where the sprite draws its small sampling circle. */
+.ink-dropper-magnifier {
+    background-image: url("./color-picker-magnifier.png");
+    background-position: 0 0;
+    background-repeat: no-repeat;
+    background-size: 196px 196px;
+    display: none;
+    height: 196px;
+    left: 0;
+    pointer-events: none;
+    position: fixed;
+    top: 0;
+    user-select: none;
+    width: 196px;
+    will-change: transform;
+    z-index: 500000;
+}
+
+.ink-dropper-magnifier.ink-dropper-magnifier-visible {
+    display: block;
+}
+
+/* Placeholders centered in the two transparent holes of the sprite: the small
+   sampling circle at the bottom left (26px hole, center 20.5,174.5) and the big
+   lens (178px hole, center 97.5,97.5). Both stay clear of the drawn rings. */
+.ink-dropper-selected-color,
+.ink-dropper-big-preview {
+    border-radius: 50%;
+    overflow: hidden;
+    position: absolute;
+}
+
+.ink-dropper-selected-color {
+    height: 28px;
+    left: 7px;
+    top: 161px;
+    width: 28px;
+    background-color: #ccc;
+}
+
+.ink-dropper-big-preview {
+    height: 180px;
+    left: 8px;
+    top: 7px;
+    width: 180px;
+    background-color: #ccc;
+}
+
+/* Fills the lens; its bitmap is resized in JS to match this rendered size. */
+.ink-dropper-preview-canvas {
+    display: block;
+    height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    width: 100%;
+}

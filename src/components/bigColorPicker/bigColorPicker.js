@@ -10,7 +10,6 @@
         activeColor: "#2c79f5",
         onChange: null,
         onColorSelected: null,
-        onAccept: null,
         onApply: null,
         onCancel: null
     };
@@ -40,7 +39,6 @@
         var hueCursor = document.createElement("span");
         var readout = document.createElement("div");
         var actions = document.createElement("div");
-        var acceptButton = document.createElement("button");
         var applyButton = document.createElement("button");
         var cancelButton = document.createElement("button");
         var initial = hexToHsv(config.activeColor) || { h: 217, s: 82, v: 96 };
@@ -68,15 +66,12 @@
             fieldHtml("HSL", "hsl", false)
         ].join("");
         actions.className = "big-color-picker-actions";
-        acceptButton.type = "button";
-        acceptButton.textContent = "Accept";
         applyButton.type = "button";
-        applyButton.textContent = "Apply";
+        applyButton.textContent = "Apply and Close";
         cancelButton.type = "button";
         cancelButton.textContent = "Cancel";
-        actions.appendChild(acceptButton);
-        actions.appendChild(applyButton);
         actions.appendChild(cancelButton);
+        actions.appendChild(applyButton);
 
         areaWrap.appendChild(area);
         areaWrap.appendChild(areaCursor);
@@ -120,11 +115,6 @@
         drawHue(picker);
         drawArea(picker);
         bindEvents(picker, config);
-        acceptButton.addEventListener("click", function() {
-            if (typeof config.onAccept === "function") {
-                config.onAccept(picker.activeColor, picker);
-            }
-        });
         applyButton.addEventListener("click", function() {
             if (typeof config.onApply === "function") {
                 config.onApply(picker.activeColor, picker);

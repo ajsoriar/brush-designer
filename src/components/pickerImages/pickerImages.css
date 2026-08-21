@@ -22,21 +22,63 @@
     z-index: 10;
 }
 
+.images-picker-opacity-control {
+    align-items: center;
+    background: #ececec;
+    border-bottom: 1px solid #cfcfcf;
+    box-sizing: border-box;
+    color: #222;
+    display: flex;
+    gap: 10px;
+    height: 34px;
+    padding: 0 12px;
+    width: 100%;
+}
+
+.images-picker-opacity-label {
+    flex: 0 0 auto;
+    font-family: Arial, sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.images-picker-opacity-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.images-picker-opacity-value {
+    flex: 0 0 40px;
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: right;
+}
+
 .images-picker-size-control {
+    align-content: center;
     align-items: center;
     background: #ececec;
     border-bottom: 1px solid #cfcfcf;
     box-sizing: border-box;
     display: flex;
+    flex-wrap: wrap;
     gap: 10px;
-    height: 44px;
+    height: 58px;
     padding: 8px 12px;
+    row-gap: 3px;
     width: 100%;
 }
 
 .images-picker-size-slider {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.images-picker-size-slider:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
 }
 
 .images-picker-size-label {
@@ -56,7 +98,23 @@
     text-align: right;
 }
 
-.images-picker-real-size-control {
+/* Group header for the control sections: Size, Color, Rotation. */
+.images-picker-section-title {
+    background: #dfdfdf;
+    border-bottom: 0px solid #cfcfcf;
+    box-sizing: border-box;
+    color: #333;
+    font-family: Arial, sans-serif;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    padding: 2px 3px;
+    text-transform: uppercase;
+    user-select: none;
+    width: 100%;
+}
+
+.images-picker-color-mode-control {
     align-items: center;
     background: #ececec;
     border-bottom: 1px solid #cfcfcf;
@@ -64,7 +122,7 @@
     color: #222;
     display: flex;
     gap: 8px;
-    height: 32px;
+    height: 30px;
     padding: 0 12px;
     user-select: none;
     width: 100%;
@@ -214,15 +272,22 @@
     line-height: 1.1;
 }
 
+/* Second line of the Size row: the hint uses the available space while the
+   Real Size toggle stays aligned at its right edge. */
 .images-picker-size-hint {
-    background: #ececec;
-    border-bottom: 1px solid #cfcfcf;
     color: #444;
+    flex: 1 1 auto;
     font-family: Arial, sans-serif;
     font-size: 11px;
     line-height: 1.3;
-    padding: 6px 12px 7px;
-    width: 100%;
+    min-width: 0;
+}
+
+.images-picker-real-size-row {
+    align-items: center;
+    display: flex;
+    flex: 0 0 auto;
+    margin-left: auto;
 }
 
 .images-picker-effects-control {
@@ -233,7 +298,7 @@
     color: #222;
     display: flex;
     gap: 12px;
-    height: 30px;
+    height: 32px;
     padding: 0 12px;
     user-select: none;
     width: 100%;
@@ -244,6 +309,13 @@
     cursor: pointer;
     display: inline-flex;
     gap: 5px;
+}
+
+/* Grayscale rides along with the color-mode radios but is not one of them: the
+   divider keeps it readable as an independent toggle inside that group. */
+.images-picker-grayscale-control {
+    border-left: 1px solid #cfcfcf;
+    padding-left: 10px;
 }
 
 .images-picker-effect-label {
@@ -389,6 +461,7 @@
     min-width: 0;
 }
 
+.images-picker-opacity-slider,
 .images-picker-size-slider,
 .images-picker-scale-speed-slider,
 .images-picker-angle-slider,
@@ -396,6 +469,7 @@
     accent-color: #1fb7c2;
 }
 
+.images-picker-opacity-slider::-moz-range-track,
 .images-picker-size-slider::-moz-range-track,
 .images-picker-scale-speed-slider::-moz-range-track,
 .images-picker-angle-slider::-moz-range-track,
@@ -406,6 +480,7 @@
     height: 4px;
 }
 
+.images-picker-opacity-slider::-moz-range-progress,
 .images-picker-size-slider::-moz-range-progress,
 .images-picker-scale-speed-slider::-moz-range-progress,
 .images-picker-angle-slider::-moz-range-progress,
@@ -605,6 +680,30 @@
     height: 90px;
     image-rendering: auto;
     width: 90px;
+}
+
+/* Bitmap/vector badge, pinned over the bottom right corner of the thumbnail.
+   The art is black, so it keeps a white plate to stay readable on both the
+   black item background and any thumbnail underneath. */
+.images-picker-output-kind {
+background-color: #ffffff;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: contain;
+    bottom: 8px;
+    height: 16px;
+    pointer-events: none;
+    position: absolute;
+    right: 8px;
+    width: 16px;
+}
+
+.images-picker-output-kind-bitmap {
+    background-image: url("./kind_bitmap.svg");
+}
+
+.images-picker-output-kind-vector {
+    background-image: url("./kind_vectorrial.svg");
 }
 
 .images-picker-output-item.images-picker-output-selected {

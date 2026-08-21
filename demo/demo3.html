@@ -6,7 +6,7 @@
     <title>Brush Designer Demo I</title>
     <link rel="stylesheet" href="../src/components/brushdesigner.v1/jqbrushdesigner.css" type="text/css" />
     <link rel="stylesheet" href="../src/components/paintBoard/paintBoard.css" type="text/css" />
-    <link rel="stylesheet" href="../src/components/simpleColorPicker/simpleColorPicker.css" type="text/css" />
+    <link rel="stylesheet" href="../src/components/crazyColorPicker/crazyColorPicker.css" type="text/css" />
     <link rel="stylesheet" href="../src/components/simpleLineWidthPicker/simpleLineWidthPicker.css" type="text/css" />
     <link rel="stylesheet" href="../src/components/windowsManager/windowsManager.css" type="text/css" />
 </head>
@@ -18,14 +18,14 @@
         <button type="button" onclick="createDemoWindow('fixed')">Create fixed window</button>
         <button type="button" onclick="createDemoWindow('notResizable')">Create not resizable window</button>
         <button type="button" onclick="createDemoWindow('paintBoard')">Create paint board window</button>
-        <button type="button" onclick="openSimpleColorPickerWindow()">Open color picker</button>
+        <button type="button" onclick="openCrazyColorPickerWindow()">Open color picker</button>
         <button type="button" onclick="openSimpleLineWidthPickerWindow()">Open line width picker</button>
     </div>
 
     <script src="../node_modules/jquery/dist/jquery.min.js"></script>
     <script src="../src/components/brushdesigner.v1/jqbrushdesigner.js"></script>
     <script src="../src/components/paintBoard/paintBoard.js"></script>
-    <script src="../src/components/simpleColorPicker/simpleColorPicker.js"></script>
+    <script src="../src/components/crazyColorPicker/crazyColorPicker.js"></script>
     <script src="../src/components/simpleLineWidthPicker/simpleLineWidthPicker.js"></script>
     <script src="../src/components/windowsManager/windowsManager.js"></script>
     <script src="../src/zoom.js"></script>
@@ -38,7 +38,7 @@
         $(document).ready(function() {
             console.log("jQuery document ready!");
             openBrushEditorOutputsWindow();
-            openSimpleColorPickerWindow();
+            openCrazyColorPickerWindow();
             //openEditor();
 
             /*
@@ -273,8 +273,8 @@
             outputsWindow.contentElement.appendChild(outputsElement);
         }
 
-        function openSimpleColorPickerWindow() {
-            var existingWindow = WindowsManager.getWindowByWindowId("simple-color-picker");
+        function openCrazyColorPickerWindow() {
+            var existingWindow = WindowsManager.getWindowByWindowId("crazy-color-picker");
 
             if (existingWindow) {
                 WindowsManager.bringToFront(existingWindow);
@@ -286,9 +286,9 @@
             var windowFrameWidth = 16;
             var windowFrameHeight = 36;
             var pickerWindow = WindowsManager.create({
-                id: "simple-color-picker-window",
-                windowId: "simple-color-picker",
-                title: "Simple Color Picker",
+                id: "crazy-color-picker-window",
+                windowId: "crazy-color-picker",
+                title: "Crazy Color Picker",
                 x: 20,
                 y: 40,
                 width: pickerWidth + windowFrameWidth,
@@ -304,11 +304,11 @@
                 },
                 scrollBarX: false,
                 scrollBarY: false,
-                contentId: "simple-color-picker-window-content"
+                contentId: "crazy-color-picker-window-content"
             });
 
-            appColorPicker = SimpleColorPicker({
-                id: "app-simple-color-picker",
+            appColorPicker = CrazyColorPicker({
+                id: "app-crazy-color-picker",
                 containerId: pickerWindow.contentId,
                 columns: 15,
                 rows: 10,

@@ -1,0 +1,82 @@
+/*
+ * Structural styles only: what every EditableLabel needs to work, whatever it
+ * looks like. Everything visual (widths, paddings, borders, radii, colors)
+ * lives in a style sheet per variant, selected with the "styleVariant" option:
+ *
+ *   new EditableLabel(target, { styleVariant: "minimal" });
+ *
+ * A variant named "x" styles .editable-label--x, .editable-label__input--x and
+ * .editable-label__error--x. To add your own, write those three rules in a new
+ * file and import it here.
+ */
+@import "./styles_default.css";
+@import "./styles_minimal.css";
+
+.editable-label-container {
+  display: inline-block;
+}
+
+.editable-label {
+  display: inline-block;
+  cursor: text;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.editable-label:hover {
+  cursor: text;
+}
+
+.editable-label:focus {
+  outline: none;
+}
+
+.editable-label__input {
+  font: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  background: inherit;
+  color: inherit;
+}
+
+.editable-label__error {
+  min-height: 0;
+}
+
+/*
+ * Auto size: the label and the input shrink to fit their text instead of
+ * reserving the minimum width of the variant. The selectors are doubled up so
+ * they always win over the variant rules, whatever the import order is.
+ */
+.editable-label-container--auto-size {
+  position: relative;
+  max-width: 100%;
+}
+
+.editable-label.editable-label--auto-size {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The width is set from JS, measured against the current text. */
+.editable-label__input.editable-label__input--auto-size {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.editable-label__measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+}

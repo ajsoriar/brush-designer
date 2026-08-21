@@ -27,6 +27,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     var appImagesPicker = null;
     var appImagesPickerMenu = null;
     var appHarmonograph = null;
+    var harmonographBrushCanvas = null;
     var appSvgExporter = null;
     var appBrightnessContrast = null;
     var appGlobalGoalsPicker = null;
@@ -52,6 +53,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         crazy: false,
         crazy2: false,
         crazyBrightness: 0,
+        opacity: 100,
+        outline: [],
         image: null
     };
     var DEFAULT_IMAGE_BRUSH_SCALE_SPEED = 2;
@@ -708,9 +711,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         layers = paintBoard.getLayers();
-        appLayersPanel.setLayers(layers);
+        appLayersPanel.setLayers(layers, paintBoard.activeNodeId || null);
         updateLayersPanelFooterState(appLayersPanel);
         layers.forEach(function(layer) {
+            if (layer.layerType === "folder") {
+                return;
+            }
             updateLayersPanelThumbnail(paintBoard, layer.id);
             if (layer.mask) {
                 updateLayersPanelThumbnail(paintBoard, layer.id, "mask");
@@ -1295,8 +1301,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         });
     }
 
-    function openSimpleColorPickerWindow() {
-        var existingWindow = WindowsManager.getWindowByWindowId("simple-color-picker");
+    function openCrazyColorPickerWindow() {
+        var existingWindow = WindowsManager.getWindowByWindowId("crazy-color-picker");
 
         if (existingWindow) {
             WindowsManager.bringToFront(existingWindow);
@@ -1308,9 +1314,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var windowFrameWidth = 16;
         var windowFrameHeight = 36;
         var pickerWindow = WindowsManager.create({
-            id: "simple-color-picker-window",
-            windowId: "simple-color-picker",
-            title: "Simple Color Picker",
+            id: "crazy-color-picker-window",
+            windowId: "crazy-color-picker",
+            title: "Crazy Color Picker",
             type: "TOOL",
             x: Math.max(0, global.innerWidth - 286),
             y: 468,
@@ -1327,7 +1333,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             },
             scrollBarX: false,
             scrollBarY: false,
-            contentId: "simple-color-picker-window-content",
+            contentId: "crazy-color-picker-window-content",
             onResize: function(width, height) {
                 if (appColorPicker && appColorPicker.resizeTo) {
                     appColorPicker.resizeTo(width, height);
@@ -1343,8 +1349,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             }
         });
 
-        appColorPicker = SimpleColorPicker({
-            id: "app-simple-color-picker",
+        appColorPicker = CrazyColorPicker({
+            id: "app-crazy-color-picker",
             containerId: pickerWindow.contentId,
             columns: 15,
             rows: 10,
@@ -1422,14 +1428,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             width: pickerWidth,
             height: pickerHeight,
             activeColor: openingColor,
-            onAccept: function(color) {
+            onApply: function(color) {
                 applyBigColorPickerColor(color);
                 if (appBigColorPickerWindow) {
                     appBigColorPickerWindow.close();
                 }
-            },
-            onApply: function(color) {
-                applyBigColorPickerColor(color);
             },
             onCancel: function() {
                 if (appBigColorPickerWindow) {
@@ -1683,7 +1686,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             mode === "ROUND-POINTS" ||
             mode === "SQUARED-LINES" ||
             mode === "ROUND-LINES" ||
-            mode === "PENCIL-TOOL";
+            mode === "PENCIL-TOOL" ||
+            mode === "REMOVE";
     }
 
     function openLinesDesignerWindow() {
@@ -1892,9 +1896,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         };
     }
 
-    function getSimpleColorPickerApi() {
+    function getCrazyColorPickerApi() {
         return {
-            open: openSimpleColorPickerWindow,
+            open: openCrazyColorPickerWindow,
             getInstance: function() {
                 return appColorPicker;
             },
@@ -1907,14 +1911,32 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             getNextColorDown: function(options) {
                 return appColorPicker && appColorPicker.getNextColorDown ? appColorPicker.getNextColorDown(options) : null;
             },
+            getRandomAroundColor: function(options) {
+                return appColorPicker && appColorPicker.getRandomAroundColor ? appColorPicker.getRandomAroundColor(options) : null;
+            },
+            getAroundColors: function(options) {
+                return appColorPicker && appColorPicker.getAroundColors ? appColorPicker.getAroundColors(options) : [];
+            },
+            previewRange: previewCrazyColorPickerRange,
+            clearPreviewRange: clearCrazyColorPickerPreviewRange,
             selectFirstColumnCenterColor: function(silent) {
                 if (!appColorPicker) {
-                    openSimpleColorPickerWindow();
+                    openCrazyColorPickerWindow();
                 }
 
                 return appColorPicker && appColorPicker.selectFirstColumnCenterColor ? appColorPicker.selectFirstColumnCenterColor(silent) : null;
             }
         };
+    }
+
+    function previewCrazyColorPickerRange(size, axis) {
+        return appColorPicker && appColorPicker.previewRange ? appColorPicker.previewRange(size, axis) : null;
+    }
+
+    function clearCrazyColorPickerPreviewRange() {
+        if (appColorPicker && appColorPicker.clearPreviewRange) {
+            appColorPicker.clearPreviewRange();
+        }
     }
 
     function setSimpleBrushWidthPickerWidth(brushWidth) {
@@ -2137,9 +2159,13 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 updateLayersPanelFooterState(appLayersPanel);
             },
             onSelectionChange: function(layers, activeLayer) {
+                // A folder active node is routed through onActiveNodeChange
+                // instead (setActiveNode), which knows not to redirect the
+                // board's paint-only activeLayerId/canvas to it.
                 if (activePaintBoard &&
                     activePaintBoard.setLayerSelection &&
-                    activeLayer) {
+                    activeLayer &&
+                    activeLayer.layerType !== "folder") {
                     activePaintBoard.setLayerSelection(
                         layers.map(function(layer) {
                             return layer.id;
@@ -2152,6 +2178,17 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 }
                 updateLayersPanelFooterState(appLayersPanel);
             },
+            onActiveNodeChange: function(node) {
+                if (activePaintBoard && activePaintBoard.setActiveNode && node) {
+                    activePaintBoard.setActiveNode(node.id);
+                }
+                updateLayersPanelFooterState(appLayersPanel);
+            },
+            onFolderExpandedChange: function(folder, expanded) {
+                if (activePaintBoard && activePaintBoard.setFolderExpanded && folder) {
+                    activePaintBoard.setFolderExpanded(folder.id, expanded);
+                }
+            },
             onLayerVisibilityChange: function(layer, visible) {
                 if (activePaintBoard && activePaintBoard.setLayerVisibility && layer) {
                     activePaintBoard.setLayerVisibility(layer.id, visible);
@@ -2160,6 +2197,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             onLayerBlockedChange: function(layer, blocked) {
                 if (activePaintBoard && activePaintBoard.setLayerBlocked && layer) {
                     activePaintBoard.setLayerBlocked(layer.id, blocked);
+                }
+            },
+            onLayerLabelChange: function(layer, label) {
+                if (activePaintBoard && activePaintBoard.setLayerLabel && layer) {
+                    activePaintBoard.setLayerLabel(layer.id, label);
                 }
             },
             onLayerMaskChange: function(layer, mask) {
@@ -2184,6 +2226,21 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             onLayersReorder: function(layers) {
                 if (activePaintBoard && activePaintBoard.setLayersOrder) {
                     activePaintBoard.setLayersOrder(layers);
+                }
+            },
+            onLayerHierarchyChange: function(change) {
+                if (!activePaintBoard || !activePaintBoard.moveLayerNodes || !change) {
+                    return;
+                }
+
+                if (activePaintBoard.moveLayerNodes(
+                    change.nodeIds,
+                    change.targetParentId,
+                    change.targetBeforeId,
+                    change.insertAfter
+                )) {
+                    syncLayersPanelLayers(activePaintBoard);
+                    updateLayersPanelFooterState(appLayersPanel);
                 }
             }
         });
@@ -2229,7 +2286,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 items: [
                     { label: "Delete", action: "deleteLayer" },
                     { label: "Merge Selected Layers", action: "mergeSelectedLayers" },
-                    { label: "Duplicate", action: "duplicateLayer" }
+                    { label: "Duplicate", action: "duplicateLayer" },
+                    { label: "Ungroup", action: "ungroupFolder" }
                 ]
             },
             actions: {
@@ -2241,6 +2299,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 },
                 duplicateLayer: function() {
                     executeApplicationMenuAction("duplicateLayer");
+                },
+                ungroupFolder: function() {
+                    var activeNode = layersPanel.getActiveNode && layersPanel.getActiveNode();
+
+                    if (!activeNode || activeNode.layerType !== "folder" ||
+                        !activePaintBoard || !activePaintBoard.ungroupFolder) {
+                        return;
+                    }
+
+                    if (activePaintBoard.ungroupFolder(activeNode.id)) {
+                        syncLayersPanelLayers(activePaintBoard);
+                        updateLayersPanelFooterState(layersPanel);
+                    }
                 }
             }
         });
@@ -2248,26 +2319,34 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     }
 
     function updateLayersPanelContextMenuState(layersPanel) {
-        var selectedLayers;
+        var manager = global.PaintBoardLayersManager;
         var layers;
+        var selectedIds;
+        var activeNode;
+        var isFolderActive;
 
         if (!appLayersContextMenu || !layersPanel) {
             return;
         }
 
-        selectedLayers = layersPanel.getSelectedLayers();
         layers = layersPanel.getLayers();
+        selectedIds = layersPanel.getSelectedLayerIds();
+        activeNode = layersPanel.getActiveNode ? layersPanel.getActiveNode() : null;
+        isFolderActive = !!activeNode && activeNode.layerType === "folder";
+
         appLayersContextMenu.setItemEnabled(
             "deleteLayer",
-            layers.length > 1 && selectedLayers.some(function(layer) {
-                return !layer.blocked || layer.background;
-            })
+            !!manager && manager.canDeleteSelection(layers, selectedIds)
         );
         appLayersContextMenu.setItemEnabled(
             "mergeSelectedLayers",
-            selectedLayers.length > 1
+            !!manager && manager.canMergeSelection(layers, selectedIds)
         );
-        appLayersContextMenu.setItemEnabled("duplicateLayer", !!layersPanel.getActiveLayer());
+        appLayersContextMenu.setItemEnabled(
+            "duplicateLayer",
+            !!manager && manager.canDuplicateNode(layers, activeNode && activeNode.id)
+        );
+        appLayersContextMenu.setItemEnabled("ungroupFolder", isFolderActive);
     }
 
     function executeApplicationMenuAction(action) {
@@ -2373,9 +2452,15 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         };
         var pickerWidth = 360;
         var pickerHeight = 420;
-        var pickerSizeControlHeight = 44;
+        // The Size row carries the resize hint on a second line.
+        var pickerSizeControlHeight = 58;
+        var pickerOpacityControlHeight = 34;
+        // Three group headers (Size / Color / Rotation) plus the Real Size row that the
+        // Size group gained when it stopped sharing a row with the flip toggles.
+        var pickerGroupingHeight = 89;
         var pickerPreviewHeight = 154;
-        var pickerContentHeight = pickerHeight + pickerPreviewHeight + pickerSizeControlHeight;
+        var pickerContentHeight = pickerHeight + pickerPreviewHeight +
+            pickerSizeControlHeight + pickerOpacityControlHeight + pickerGroupingHeight;
         var selectedImageBrush = getCurrentImageBrush();
         var selectedImageBrushScaleSpeed = getCurrentImageBrushScaleSpeed();
         var pickerWindow;
@@ -2386,6 +2471,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             updateImagesPickerWindowTitle();
             if (appImagesPicker && appImagesPicker.refreshLayout) {
                 appImagesPicker.refreshLayout();
+            }
+            if (appImagesPicker && appImagesPicker.setOpacity) {
+                appImagesPicker.setOpacity(normalizeImageBrushOpacity(selectedImageBrush.opacity), true);
             }
             if (appImagesPicker && appImagesPicker.setBrushSize) {
                 appImagesPicker.setBrushSize(selectedImageBrush.size, true);
@@ -2476,6 +2564,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             containerId: pickerWindow.contentId,
             width: pickerWidth,
             height: pickerHeight,
+            opacity: normalizeImageBrushOpacity(selectedImageBrush.opacity),
             brushSize: selectedImageBrush.size,
             useRealSize: !!selectedImageBrush.useRealSize,
             colorize: !!selectedImageBrush.colorize,
@@ -2499,6 +2588,11 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 if (global.PaintTools && typeof global.PaintTools.use === "function") {
                     global.PaintTools.use("IMAGES");
                 }
+            },
+            onOpacityChange: function(opacity) {
+                setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
+                    opacity: normalizeImageBrushOpacity(opacity)
+                }));
             },
             onBrushSizeChange: function(size) {
                 setCurrentImageBrush(extend(extend({}, getCurrentImageBrush()), {
@@ -2976,7 +3070,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             tintKeepShading: source.tintKeepShading,
             crazy: source.crazy,
             crazy2: source.crazy2,
-            crazyBrightness: source.crazyBrightness
+            crazyBrightness: source.crazyBrightness,
+            opacity: source.opacity,
+            outline: source.outline
         }));
 
         if (typeof presetData.scaleSpeed !== "undefined") {
@@ -3125,6 +3221,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             return;
         }
 
+        if (appImagesPicker.setOpacity) {
+            appImagesPicker.setOpacity(normalizeImageBrushOpacity(normalizedBrush.opacity), true);
+        }
         if (appImagesPicker.setBrushSize) {
             appImagesPicker.setBrushSize(normalizedBrush.size, true);
         }
@@ -3226,7 +3325,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             tintKeepShading: !!current.tintKeepShading,
             crazy: !!current.crazy,
             crazy2: !!current.crazy2,
-            crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness)
+            crazyBrightness: normalizeImageBrushCrazyBrightness(current.crazyBrightness),
+            opacity: normalizeImageBrushOpacity(current.opacity),
+            outline: normalizeImageBrushOutline(current.outline)
         };
     }
 
@@ -3429,8 +3530,31 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             crazy: !!normalized.crazy && !normalized.crazy2,
             crazy2: !!normalized.crazy2,
             crazyBrightness: normalizeImageBrushCrazyBrightness(normalized.crazyBrightness),
+            opacity: normalizeImageBrushOpacity(normalized.opacity),
+            outline: normalizeImageBrushOutline(normalized.outline),
             image: null
         };
+    }
+
+    // Silhouette of the brush image, in its own pixel space. Fewer than three
+    // points cannot describe a shape, so anything shorter is dropped.
+    function normalizeImageBrushOutline(outline) {
+        var points;
+
+        if (!Array.isArray(outline)) {
+            return [];
+        }
+
+        points = outline.map(function(point) {
+            return {
+                x: Number(point && point.x),
+                y: Number(point && point.y)
+            };
+        }).filter(function(point) {
+            return isFinite(point.x) && isFinite(point.y);
+        });
+
+        return points.length >= 3 ? points : [];
     }
 
     function normalizeImageBrushAngle(angle) {
@@ -3451,6 +3575,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         return Math.max(1, Math.min(10, numericSpeed));
+    }
+
+    function normalizeImageBrushOpacity(value) {
+        var opacity = parseInt(value, 10);
+
+        if (isNaN(opacity)) {
+            opacity = DEFAULT_IMAGE_BRUSH.opacity;
+        }
+
+        return Math.max(0, Math.min(100, opacity));
     }
 
     function normalizeImageBrushCrazyBrightness(value) {
@@ -3496,7 +3630,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
                 }
             }
 
-            selectSimpleColorPickerFirstColumnCenterColor();
+            selectCrazyColorPickerFirstColumnCenterColor();
             return;
         }
 
@@ -3513,8 +3647,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
     }
 
-    function selectSimpleColorPickerFirstColumnCenterColor() {
-        var api = global.SimpleColorPickerApi;
+    function selectCrazyColorPickerFirstColumnCenterColor() {
+        var api = global.CrazyColorPickerApi;
 
         if (api && typeof api.selectFirstColumnCenterColor === "function") {
             api.selectFirstColumnCenterColor();
@@ -3657,6 +3791,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             contentId: "harmonograph-window-content",
             beforeClose: function() {
                 if (appHarmonograph) {
+                    harmonographBrushCanvas = appHarmonograph.getDrawingCanvas();
                     appHarmonograph.destroy();
                     appHarmonograph = null;
                 }
@@ -3675,6 +3810,18 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
         harmonographWindow.scaleToContent(harmonographWidth, harmonographHeight);
         return appHarmonograph;
+    }
+
+    function getHarmonographApi() {
+        return appHarmonograph;
+    }
+
+    function getHarmonographBrushCanvas() {
+        if (appHarmonograph && typeof appHarmonograph.getDrawingCanvas === "function") {
+            return appHarmonograph.getDrawingCanvas();
+        }
+
+        return harmonographBrushCanvas;
     }
 
     function renderLayersPanelToolsRow(toolsRowElement, layersPanel) {
@@ -3716,7 +3863,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         }
 
         blockButton.addEventListener("click", function() {
-            if (layersPanel.toggleActiveLayerBlocked()) {
+            if (layersPanel.toggleActiveNodeBlocked()) {
                 updateLayersPanelFooterState(layersPanel);
             }
         });
@@ -3746,6 +3893,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
     function renderLayersPanelFooter(footerElement, layersPanel) {
         var addButton;
+        var addFolderButton;
         var removeButton;
         var addMaskButton;
         var removeMaskButton;
@@ -3758,14 +3906,16 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             '<div class="layers-panel-footer-row">',
                 '<button class="layers-panel-footer-btn layers-panel-add-btn" type="button" title="Add layer" aria-label="Add layer">+</button>',
                 '<button class="layers-panel-footer-btn layers-panel-remove-btn" type="button" title="Remove layer" aria-label="Remove layer">\u2212</button>',
+                '<button class="layers-panel-footer-btn layers-panel-add-folder-btn" type="button" title="Add folder" aria-label="Add folder">Add Folder</button>',
             '</div>',
             '<div class="layers-panel-footer-row">',
                 '<button class="layers-panel-footer-btn layers-panel-add-mask-btn" type="button" title="Add mask" aria-label="Add mask">Add Mask</button>',
-                '<button class="layers-panel-footer-btn layers-panel-remove-mask-btn" type="button" title="Remove mask" aria-label="Remove mask">Remove Mask</button>',
+                '<button class="layers-panel-footer-btn layers-panel-remove-mask-btn" type="button" title="Remove mask" aria-label="Remove mask">Rem. Mask</button>',
             '</div>'
         ].join("");
 
         addButton = footerElement.querySelector(".layers-panel-add-btn");
+        addFolderButton = footerElement.querySelector(".layers-panel-add-folder-btn");
         removeButton = footerElement.querySelector(".layers-panel-remove-btn");
         addMaskButton = footerElement.querySelector(".layers-panel-add-mask-btn");
         removeMaskButton = footerElement.querySelector(".layers-panel-remove-mask-btn");
@@ -3780,16 +3930,17 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
 
             layersPanel.addLayer();
         });
-        removeButton.addEventListener("click", function() {
-            if (activePaintBoard && activePaintBoard.removeLayers) {
-                if (activePaintBoard.removeLayers(layersPanel.getSelectedLayerIds())) {
-                    syncLayersPanelLayers(activePaintBoard);
-                    updateLayersPanelFooterState(layersPanel);
-                }
+        addFolderButton.addEventListener("click", function() {
+            if (!activePaintBoard || !activePaintBoard.addFolder) {
                 return;
             }
 
-            layersPanel.removeActiveLayer();
+            activePaintBoard.addFolder();
+            syncLayersPanelLayers(activePaintBoard);
+            updateLayersPanelFooterState(layersPanel);
+        });
+        removeButton.addEventListener("click", function() {
+            executeApplicationMenuAction("deleteLayer");
         });
         addMaskButton.addEventListener("click", function() {
             layersPanel.addMaskToActiveLayer();
@@ -3805,6 +3956,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
     function updateLayersPanelFooterState(layersPanel) {
         var footerElement;
         var removeButton;
+        var addFolderButton;
         var addMaskButton;
         var removeMaskButton;
         var blockButton;
@@ -3812,10 +3964,12 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         var opacityValue;
         var activeTargetLabel;
         var activeLayer;
-        var selectedLayers;
-        var removableSelectedCount;
-        var hasMask;
+        var activeNode;
+        var isFolderActive;
+        var manager;
         var layers;
+        var selectedIds;
+        var hasMask;
         var activeOpacity;
 
         if (!layersPanel || !layersPanel.element) {
@@ -3825,6 +3979,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         footerElement = layersPanel.element.closest(".wm-window");
         removeButton = footerElement &&
             footerElement.querySelector(".layers-panel-remove-btn");
+        addFolderButton = footerElement &&
+            footerElement.querySelector(".layers-panel-add-folder-btn");
         addMaskButton = footerElement &&
             footerElement.querySelector(".layers-panel-add-mask-btn");
         removeMaskButton = footerElement &&
@@ -3838,10 +3994,13 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         activeTargetLabel = footerElement &&
             footerElement.querySelector(".layers-panel-active-target-label");
         activeLayer = layersPanel.getActiveLayer && layersPanel.getActiveLayer();
-        selectedLayers = layersPanel.getSelectedLayers ?
-            layersPanel.getSelectedLayers() :
-            [];
+        activeNode = layersPanel.getActiveNode ?
+            layersPanel.getActiveNode() :
+            activeLayer;
+        isFolderActive = !!activeNode && activeNode.layerType === "folder";
+        manager = global.PaintBoardLayersManager;
         layers = layersPanel.getLayers ? layersPanel.getLayers() : [];
+        selectedIds = layersPanel.getSelectedLayerIds ? layersPanel.getSelectedLayerIds() : [];
         hasMask = !!(activeLayer && activeLayer.mask);
         activeOpacity = Math.round(Number(activeLayer && activeLayer.opacity));
         if (isNaN(activeOpacity)) {
@@ -3853,20 +4012,25 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         if (activeOpacity > 100) {
             activeOpacity = 100;
         }
-        removableSelectedCount = selectedLayers.filter(function(layer) {
-            return !layer.blocked || layer.background;
-        }).length;
 
         if (removeButton) {
-            removeButton.disabled = !removableSelectedCount ||
-                layers.length <= 1;
+            removeButton.disabled = !manager || !manager.canDeleteSelection(layers, selectedIds);
             removeButton.setAttribute(
                 "aria-disabled",
                 removeButton.disabled ? "true" : "false"
             );
         }
+        if (addFolderButton) {
+            addFolderButton.disabled = !activePaintBoard || !activePaintBoard.addFolder;
+            addFolderButton.setAttribute(
+                "aria-disabled",
+                addFolderButton.disabled ? "true" : "false"
+            );
+        }
         if (blockButton) {
-            blockButton.disabled = !activeLayer || !!activeLayer.background;
+            // Folders can be locked too (isEffectivelyBlocked() inherits it
+            // to every descendant board-side); only Background stays fixed.
+            blockButton.disabled = !activeNode || !!activeNode.background;
             blockButton.setAttribute(
                 "aria-disabled",
                 blockButton.disabled ? "true" : "false"
@@ -3875,21 +4039,22 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         if (addMaskButton) {
             addMaskButton.disabled = !activeLayer ||
                 !!activeLayer.background ||
-                hasMask;
+                hasMask ||
+                isFolderActive;
             addMaskButton.setAttribute(
                 "aria-disabled",
                 addMaskButton.disabled ? "true" : "false"
             );
         }
         if (removeMaskButton) {
-            removeMaskButton.disabled = !hasMask;
+            removeMaskButton.disabled = !hasMask || isFolderActive;
             removeMaskButton.setAttribute(
                 "aria-disabled",
                 removeMaskButton.disabled ? "true" : "false"
             );
         }
         if (opacityRange) {
-            opacityRange.disabled = !activeLayer;
+            opacityRange.disabled = !activeLayer || isFolderActive;
             opacityRange.value = String(activeOpacity);
             opacityRange.setAttribute(
                 "aria-disabled",
@@ -3900,10 +4065,19 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
             opacityValue.textContent = activeOpacity + "%";
         }
         if (activeTargetLabel) {
-            activeTargetLabel.textContent = layersPanel.getActivePreview &&
-                layersPanel.getActivePreview() === "mask" ?
-                "Active Target: Mask" :
-                "Active Target: Layer";
+            activeTargetLabel.textContent = isFolderActive ?
+                "Active Target: Folder" :
+                (layersPanel.getActivePreview && layersPanel.getActivePreview() === "mask" ?
+                    "Active Target: Mask" :
+                    "Active Target: Layer");
+        }
+
+        // Keeps the main "Layer" menu bar in sync with the exact same
+        // predicates, from the layers panel's own (more complete) set of
+        // triggers - this function already runs on every selection/active-
+        // node/hierarchy change.
+        if (global.AppMenuApi && global.AppMenuApi.syncLayerCommandState) {
+            global.AppMenuApi.syncLayerCommandState();
         }
     }
 
@@ -4419,7 +4593,7 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openPatternsViewWindow: openPatternsViewWindow,
         openGradientPanelWindow: openGradientPanelWindow,
         openBrushEditorOutputsWindow: openBrushEditorOutputsWindow,
-        openSimpleColorPickerWindow: openSimpleColorPickerWindow,
+        openCrazyColorPickerWindow: openCrazyColorPickerWindow,
         openBigColorPickerWindow: openBigColorPickerWindow,
         openResizeImageWindow: openResizeImageWindow,
         openBrightnessContrastWindow: openBrightnessContrastWindow,
@@ -4428,7 +4602,9 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openLinesDesignerWindow: openLinesDesignerWindow,
         setSimpleLineWidthPickerWidth: setSimpleLineWidthPickerWidth,
         setLinesDesignerWidth: setLinesDesignerWidth,
-        getSimpleColorPickerApi: getSimpleColorPickerApi,
+        getCrazyColorPickerApi: getCrazyColorPickerApi,
+        previewCrazyColorPickerRange: previewCrazyColorPickerRange,
+        clearCrazyColorPickerPreviewRange: clearCrazyColorPickerPreviewRange,
         getSimpleLineWidthPickerApi: getSimpleLineWidthPickerApi,
         getSimpleBrushWidthPickerApi: getSimpleBrushWidthPickerApi,
         getLinesDesignerApi: getLinesDesignerApi,
@@ -4443,6 +4619,8 @@ import svgExporterIconUrl from "./components/svgExporter/svg-exporter-icon.png";
         openEmojiPickerWindow: openEmojiPickerWindow,
         openImagesPickerWindow: openImagesPickerWindow,
         openHarmonographWindow: openHarmonographWindow,
+        getHarmonographApi: getHarmonographApi,
+        getHarmonographBrushCanvas: getHarmonographBrushCanvas,
         openTheGlobalGoalsPickerWindow: openTheGlobalGoalsPickerWindow,
         openTransparentFrameExampleWindow: openTransparentFrameExampleWindow,
         openStarGeneratorWindow: openStarGeneratorWindow,

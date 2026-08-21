@@ -145,7 +145,16 @@
         showBrushOutline(tempLayer, left, top, squareSize, false);
     }
 
-    function showRectangle(tempLayer, point, width, height) {
+    /**
+     * @param {Object} [options]
+     * @param {number} [options.angle] Degrees, rotated around the pointer, the
+     *        same center the image brush is stamped around.
+     * @param {{points: Array, width: number, height: number}} [options.outline]
+     *        Brush silhouette, in its own pixel space; it is scaled to fit the
+     *        rectangle.
+     */
+    function showRectangle(tempLayer, point, width, height, options) {
+        var settings = options || {};
         var left;
         var top;
 
@@ -157,7 +166,15 @@
         height = Math.max(1, Math.round(height));
         left = Math.round(point.x - (width / 2));
         top = Math.round(point.y - (height / 2));
-        showBrushRectangleOutline(tempLayer, left, top, width, height);
+        showBrushRectangleOutline(
+            tempLayer,
+            left,
+            top,
+            width,
+            height,
+            settings.angle,
+            settings.outline
+        );
     }
 
     function showBrushOutline(tempLayer, left, top, size, circle) {
@@ -205,15 +222,18 @@
         tempLayer.appendChild(svg);
     }
 
-    function showBrushRectangleOutline(tempLayer, left, top, width, height) {
+    function showBrushRectangleOutline(tempLayer, left, top, width, height, angle, shape) {
         var namespace = "http://www.w3.org/2000/svg";
         var screenPixel = getScreenPixelScale(tempLayer);
         var inset = Math.min(Math.min(width, height) / 2, screenPixel / 2);
         var innerWidth = Math.max(0, width - (inset * 2));
         var innerHeight = Math.max(0, height - (inset * 2));
+        var rotation = normalizeAngle(angle);
         var virtualLine = tempLayer && tempLayer.querySelector ? tempLayer.querySelector(".virtual-line-svg") : null;
         var svg = document.createElementNS(namespace, "svg");
         var outline = document.createElementNS(namespace, "rect");
+        var shapePoints = getScaledShapePoints(shape, width, height);
+        var shapeOutline;
 
         svg.classList.add("paint-board-temp-brush-svg");
         svg.style.left = left + "px";
@@ -222,8 +242,19 @@
         svg.style.height = height + "px";
         svg.setAttribute("viewBox", "0 0 " + width + " " + height);
 
+        if (rotation !== 0) {
+            svg.style.transformOrigin = "center";
+            svg.style.transform = "rotate(" + rotation + "deg)";
+        }
+
         outline.classList.add("paint-board-temp-brush-outline");
         outline.setAttribute("stroke-width", screenPixel);
+
+        // crispEdges (the default for this outline) leaves a rotated border
+        // aliased, so a tilted preview is drawn with antialiasing instead.
+        if (rotation !== 0) {
+            outline.style.shapeRendering = "geometricPrecision";
+        }
 
         if (innerWidth === 0 || innerHeight === 0) {
             outline.classList.add("paint-board-temp-brush-outline-solid");
@@ -235,6 +266,16 @@
         outline.setAttribute("height", innerHeight);
 
         svg.appendChild(outline);
+
+        // The silhouette rides in the same SVG, so it inherits the rotation and
+        // is cleared with it.
+        if (shapePoints) {
+            shapeOutline = document.createElementNS(namespace, "polygon");
+            shapeOutline.classList.add("paint-board-temp-brush-shape");
+            shapeOutline.setAttribute("stroke-width", screenPixel);
+            shapeOutline.setAttribute("points", shapePoints);
+            svg.appendChild(shapeOutline);
+        }
 
         tempLayer.tempShape = null;
         tempLayer.innerHTML = "";
@@ -252,6 +293,38 @@
 
     function renderShape(tempLayer, point, options) {
         renderShapeFromPoints(tempLayer, tempLayer.tempShape.origin, point, options);
+    }
+
+    // Maps the silhouette from the image's pixel space onto the preview
+    // rectangle. Scaling here, instead of with an SVG transform, keeps the
+    // stroke the same width as the rectangle's.
+    function getScaledShapePoints(shape, width, height) {
+        var points = shape && Array.isArray(shape.points) ? shape.points : null;
+        var sourceWidth = shape ? Number(shape.width) : 0;
+        var sourceHeight = shape ? Number(shape.height) : 0;
+        var scaleX;
+        var scaleY;
+
+        if (!points || points.length < 3 || !sourceWidth || !sourceHeight) {
+            return "";
+        }
+
+        scaleX = width / sourceWidth;
+        scaleY = height / sourceHeight;
+
+        return points.map(function(point) {
+            return (point.x * scaleX) + "," + (point.y * scaleY);
+        }).join(" ");
+    }
+
+    function normalizeAngle(angle) {
+        var numericAngle = parseFloat(angle);
+
+        if (isNaN(numericAngle)) {
+            return 0;
+        }
+
+        return numericAngle % 360;
     }
 
     function getScreenPixelScale(tempLayer) {

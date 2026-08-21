@@ -309,7 +309,8 @@
             button.title = tool.label;
             button.addEventListener("click", function() {
                 setBrushTool(picker, tool.mode, config, "user");
-                if (global.PaintTools && global.PaintTools.use) {
+                if (global.PaintTools && global.PaintTools.use &&
+                    (!global.PaintTools.getMode || global.PaintTools.getMode() !== "REMOVE")) {
                     global.PaintTools.use("PENCIL-TOOL");
                 }
             });

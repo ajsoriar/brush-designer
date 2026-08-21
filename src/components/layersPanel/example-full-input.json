@@ -1,6 +1,8 @@
 [
     {
         "id": "layer-3",
+        "layerType": "paint",
+        "parentId": null,
         "label": "Layer 3",
         "visible": true,
         "blocked": false,
@@ -10,6 +12,8 @@
     },
     {
         "id": "layer-2",
+        "layerType": "paint",
+        "parentId": null,
         "label": "Layer 2",
         "visible": true,
         "blocked": false,
@@ -18,6 +22,8 @@
     },
     {
         "id": "layer-1",
+        "layerType": "paint",
+        "parentId": null,
         "label": "Layer 1",
         "visible": true,
         "blocked": false,
@@ -26,6 +32,8 @@
     },
     {
         "id": "background",
+        "layerType": "paint",
+        "parentId": null,
         "label": "Background",
         "visible": true,
         "blocked": true,

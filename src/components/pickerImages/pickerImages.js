@@ -1,4 +1,6 @@
-﻿(function(global) {
+﻿import { getCanvasOutline } from "./canvas-vector-outline.js";
+
+(function(global) {
 
     "use strict";
 
@@ -9,6 +11,7 @@
     var libraryTxtUrlMap = buildLibraryTxtUrlMap();
     var DEFAULT_LIBRARY_ID = "DEFAULT";
     var PREVIEW_ASSET_MIME = "application/x-images-picker-preview-asset";
+    var OUTLINE_RASTER_MAX_SIZE = 512;
 
     var DEFAULTS = {
         id: null,
@@ -16,6 +19,7 @@
         width: 360,
         height: 420,
         previewSize: 138,
+        opacity: 100,
         brushSize: 128,
         useRealSize: false,
         colorize: false,
@@ -32,6 +36,8 @@
         autoRotate: false,
         autoRotateIntervalMs: 80,
         autoRotateSpeed: 1,
+        minOpacity: 0,
+        maxOpacity: 100,
         minBrushSize: 16,
         maxBrushSize: 512,
         minScaleSpeed: 1,
@@ -45,6 +51,7 @@
         autoloadAllGalleries: false,
         autoloadDefault: true,
         onImageSelected: null,
+        onOpacityChange: null,
         onBrushSizeChange: null,
         onUseRealSizeChange: null,
         onColorizeChange: null,
@@ -67,13 +74,22 @@
     function ImagesPicker(options) {
         var config = extend(extend({}, DEFAULTS), options || {});
         var container = getContainer(config.containerId);
+        var opacityControl = document.createElement("div");
+        var opacityLabel = document.createElement("span");
+        var opacitySlider = document.createElement("input");
+        var opacityValue = document.createElement("span");
         var sizeControl = document.createElement("div");
         var sizeLabel = document.createElement("span");
         var sizeSlider = document.createElement("input");
         var sizeValue = document.createElement("span");
-        var realSizeControl = document.createElement("div");
+        var sizeSectionTitle = document.createElement("div");
+        var colorSectionTitle = document.createElement("div");
+        var rotationSectionTitle = document.createElement("div");
+        var colorModeControl = document.createElement("div");
+        var realSizeRow = document.createElement("div");
+        var realSizeToggle = document.createElement("label");
         var realSizeCheckbox = document.createElement("input");
-        var realSizeLabelWrap = document.createElement("div");
+        var realSizeLabelWrap = document.createElement("span");
         var realSizeLabelText = document.createElement("span");
         var realSizeMetricText = document.createElement("span");
         var noneControl = document.createElement("label");
@@ -132,12 +148,26 @@
         var bodyPlaceholder = document.createElement("div");
         var componentId = config.id || ("images-picker-" + Date.now());
         var colorModeGroupName = componentId + "-color-mode";
+        var mountedRows;
         var component;
 
         element.id = componentId;
         element.className = "images-picker";
         element.style.width = "100%";
         element.style.height = config.height + "px";
+
+        opacityControl.className = "images-picker-opacity-control";
+        opacityLabel.className = "images-picker-opacity-label";
+        opacityLabel.textContent = "Opacity";
+        opacitySlider.className = "images-picker-opacity-slider";
+        opacitySlider.type = "range";
+        opacitySlider.min = String(config.minOpacity);
+        opacitySlider.max = String(config.maxOpacity);
+        opacitySlider.step = "1";
+        opacityValue.className = "images-picker-opacity-value";
+        opacityControl.appendChild(opacityLabel);
+        opacityControl.appendChild(opacitySlider);
+        opacityControl.appendChild(opacityValue);
 
         sizeControl.className = "images-picker-size-control";
         sizeLabel.className = "images-picker-size-label";
@@ -148,11 +178,30 @@
         sizeSlider.max = String(config.maxBrushSize);
         sizeSlider.step = "1";
         sizeValue.className = "images-picker-size-value";
+        sizeHint.className = "images-picker-size-hint";
+        sizeHint.textContent = "Use Shift + mouse wheel or +/- keys.";
         sizeControl.appendChild(sizeLabel);
         sizeControl.appendChild(sizeSlider);
         sizeControl.appendChild(sizeValue);
+        // The hint shares the second line with the Real Size toggle.
+        sizeControl.appendChild(sizeHint);
 
-        realSizeControl.className = "images-picker-real-size-control";
+        sizeSectionTitle.className = "images-picker-section-title";
+        sizeSectionTitle.textContent = "Size";
+        colorSectionTitle.className = "images-picker-section-title";
+        colorSectionTitle.textContent = "Color";
+        rotationSectionTitle.className = "images-picker-section-title";
+        rotationSectionTitle.textContent = "Rotation";
+
+        // Color row: the mutually exclusive color modes plus Grayscale, which is a color
+        // effect too but stacks on top of them instead of replacing them (hence a checkbox
+        // among radios).
+        colorModeControl.className = "images-picker-color-mode-control";
+
+        // Real Size belongs with the Size slider: it makes both that slider and Scaling
+        // speed inert, since paintBoard.js then stamps at the source's native dimensions.
+        realSizeRow.className = "images-picker-real-size-row";
+        realSizeToggle.className = "images-picker-effect-control images-picker-real-size-toggle";
         realSizeCheckbox.className = "images-picker-real-size-checkbox";
         realSizeCheckbox.type = "checkbox";
         realSizeLabelWrap.className = "images-picker-real-size-texts";
@@ -162,8 +211,10 @@
         realSizeMetricText.textContent = "(-)";
         realSizeLabelWrap.appendChild(realSizeLabelText);
         realSizeLabelWrap.appendChild(realSizeMetricText);
-        realSizeControl.appendChild(realSizeCheckbox);
-        realSizeControl.appendChild(realSizeLabelWrap);
+        realSizeToggle.appendChild(realSizeCheckbox);
+        realSizeToggle.appendChild(realSizeLabelWrap);
+        realSizeRow.appendChild(realSizeToggle);
+        sizeControl.appendChild(realSizeRow);
 
         noneControl.className = "images-picker-none-control";
         noneRadio.className = "images-picker-none-radio";
@@ -173,7 +224,7 @@
         noneLabelText.textContent = "None";
         noneControl.appendChild(noneRadio);
         noneControl.appendChild(noneLabelText);
-        realSizeControl.appendChild(noneControl);
+        colorModeControl.appendChild(noneControl);
 
         colorizeControl.className = "images-picker-colorize-control";
         colorizeCheckbox.className = "images-picker-colorize-checkbox";
@@ -192,11 +243,11 @@
         colorizeSwatch.className = "images-picker-colorize-swatch";
         colorizeControl.appendChild(colorizeCheckbox);
         colorizeControl.appendChild(colorizeLabelText);
-        realSizeControl.appendChild(colorizeControl);
+        colorModeControl.appendChild(colorizeControl);
         tintControl.appendChild(tintCheckbox);
         tintControl.appendChild(tintLabelText);
         tintControl.appendChild(colorizeSwatch);
-        realSizeControl.appendChild(tintControl);
+        colorModeControl.appendChild(tintControl);
 
         crazyControl.className = "images-picker-crazy-control";
         crazyCheckbox.className = "images-picker-crazy-checkbox";
@@ -206,7 +257,7 @@
         crazyLabelText.textContent = "Crazy";
         crazyControl.appendChild(crazyCheckbox);
         crazyControl.appendChild(crazyLabelText);
-        realSizeControl.appendChild(crazyControl);
+        colorModeControl.appendChild(crazyControl);
 
         crazy2Control.className = "images-picker-crazy-control";
         crazy2Checkbox.className = "images-picker-crazy-checkbox";
@@ -216,7 +267,7 @@
         crazy2LabelText.textContent = "Crazy 2";
         crazy2Control.appendChild(crazy2Checkbox);
         crazy2Control.appendChild(crazy2LabelText);
-        realSizeControl.appendChild(crazy2Control);
+        colorModeControl.appendChild(crazy2Control);
 
         crazyBrightnessControl.className = "images-picker-crazy-brightness-control";
         crazyBrightnessLabel.className = "images-picker-crazy-brightness-label";
@@ -234,9 +285,6 @@
         crazyBrightnessControl.appendChild(crazyBrightnessSlider);
         crazyBrightnessControl.appendChild(crazyBrightnessValue);
         crazyBrightnessControl.appendChild(crazyBrightnessResetButton);
-
-        sizeHint.className = "images-picker-size-hint";
-        sizeHint.textContent = "Resize while drawing with Shift + mouse wheel or +/- keys.";
 
         effectsControl.className = "images-picker-effects-control";
 
@@ -256,17 +304,17 @@
         flipHorizontalControl.appendChild(flipHorizontalCheckbox);
         flipHorizontalControl.appendChild(flipHorizontalLabel);
 
-        grayscaleControl.className = "images-picker-effect-control";
+        grayscaleControl.className = "images-picker-effect-control images-picker-grayscale-control";
         grayscaleCheckbox.className = "images-picker-grayscale-checkbox";
         grayscaleCheckbox.type = "checkbox";
         grayscaleLabel.className = "images-picker-effect-label";
         grayscaleLabel.textContent = "Grayscale";
         grayscaleControl.appendChild(grayscaleCheckbox);
         grayscaleControl.appendChild(grayscaleLabel);
+        colorModeControl.appendChild(grayscaleControl);
 
-        effectsControl.appendChild(flipVerticalControl);
         effectsControl.appendChild(flipHorizontalControl);
-        effectsControl.appendChild(grayscaleControl);
+        effectsControl.appendChild(flipVerticalControl);
 
         scaleSpeedControl.className = "images-picker-scale-speed-control";
         scaleSpeedLabel.className = "images-picker-scale-speed-label";
@@ -340,14 +388,40 @@
         bodyPlaceholder.className = "images-picker-body-placeholder";
         element.appendChild(bodyPlaceholder);
 
+        // Panel layout, top to bottom. Controls are grouped by what they act on, and
+        // coupled controls stay adjacent: Real Size neutralizes Size and Scaling speed,
+        // Crazy Brightness only shows for the two Crazy modes, Rotation speed only does
+        // anything while Angle's "auto" is on. Mounting and teardown both walk this list
+        // so a row can never be added to one and forgotten in the other.
+        mountedRows = [
+            sizeSectionTitle,
+            sizeControl,
+            scaleSpeedControl,
+            colorSectionTitle,
+            opacityControl,
+            colorModeControl,
+            crazyBrightnessControl,
+            rotationSectionTitle,
+            effectsControl,
+            angleControl,
+            rotateSpeedControl,
+            preview
+        ];
+
         component = {
             id: componentId,
             element: element,
             previewElement: preview,
+            opacityControl: opacityControl,
+            opacityLabel: opacityLabel,
+            opacitySlider: opacitySlider,
+            opacityValue: opacityValue,
             sizeControl: sizeControl,
             sizeSlider: sizeSlider,
             sizeValue: sizeValue,
-            realSizeControl: realSizeControl,
+            colorModeControl: colorModeControl,
+            realSizeRow: realSizeRow,
+            realSizeToggle: realSizeToggle,
             realSizeCheckbox: realSizeCheckbox,
             realSizeLabelWrap: realSizeLabelWrap,
             realSizeLabelText: realSizeLabelText,
@@ -398,6 +472,7 @@
             previewCanvas: previewCanvas,
             previewPlaceholder: previewPlaceholder,
             previewResolution: previewResolution,
+            opacity: normalizeOpacity(config.opacity, config),
             brushSize: normalizeBrushSize(config.brushSize, config),
             useRealSize: !!config.useRealSize,
             colorize: !!config.colorize,
@@ -419,6 +494,12 @@
             selectedImage: null,
             imageContextMenu: null,
             onImageSelected: config.onImageSelected,
+            getOpacity: function() {
+                return component.opacity;
+            },
+            setOpacity: function(value, skipCallback) {
+                setOpacity(component, config, value, skipCallback);
+            },
             getBrushSize: function() {
                 return component.brushSize;
             },
@@ -513,39 +594,18 @@
                 if (component.bodyTabs && component.bodyTabs.destroy) {
                     component.bodyTabs.destroy();
                 }
-                if (sizeControl.parentNode) {
-                    sizeControl.parentNode.removeChild(sizeControl);
-                }
-                if (realSizeControl.parentNode) {
-                    realSizeControl.parentNode.removeChild(realSizeControl);
-                }
-                if (crazyBrightnessControl.parentNode) {
-                    crazyBrightnessControl.parentNode.removeChild(crazyBrightnessControl);
-                }
-                if (sizeHint.parentNode) {
-                    sizeHint.parentNode.removeChild(sizeHint);
-                }
-                if (effectsControl.parentNode) {
-                    effectsControl.parentNode.removeChild(effectsControl);
-                }
-                if (scaleSpeedControl.parentNode) {
-                    scaleSpeedControl.parentNode.removeChild(scaleSpeedControl);
-                }
-                if (angleControl.parentNode) {
-                    angleControl.parentNode.removeChild(angleControl);
-                }
-                if (rotateSpeedControl.parentNode) {
-                    rotateSpeedControl.parentNode.removeChild(rotateSpeedControl);
-                }
-                if (preview.parentNode) {
-                    preview.parentNode.removeChild(preview);
-                }
+                mountedRows.forEach(function(row) {
+                    if (row.parentNode) {
+                        row.parentNode.removeChild(row);
+                    }
+                });
                 if (element.parentNode) {
                     element.parentNode.removeChild(element);
                 }
             }
         };
 
+        setOpacity(component, config, component.opacity, true);
         setBrushSize(component, config, component.brushSize, true);
         setUseRealSize(component, config, component.useRealSize, true);
         setColorize(component, config, component.colorize, true);
@@ -565,6 +625,10 @@
         setAutoRotateSpeed(component, config, component.autoRotateSpeed, true);
         bindPaintToolRotationSync(component, config);
         updateRealSizeLabel(component);
+
+        opacitySlider.addEventListener("input", function() {
+            setOpacity(component, config, opacitySlider.value);
+        });
 
         sizeSlider.addEventListener("input", function() {
             if (component.useRealSize) {
@@ -639,15 +703,9 @@
             setAutoRotateSpeed(component, config, rotateSpeedSlider.value);
         });
 
-        container.appendChild(sizeControl);
-        container.appendChild(realSizeControl);
-        container.appendChild(crazyBrightnessControl);
-        container.appendChild(sizeHint);
-        container.appendChild(effectsControl);
-        container.appendChild(scaleSpeedControl);
-        container.appendChild(angleControl);
-        container.appendChild(rotateSpeedControl);
-        container.appendChild(preview);
+        mountedRows.forEach(function(row) {
+            container.appendChild(row);
+        });
         container.appendChild(element);
 
         initImageContextMenu(component, config);
@@ -1454,7 +1512,8 @@
                 imageElement: image,
                 name: file.name || ("Image " + nextOrder),
                 dataUrl: sourceDataUrl,
-                fileType: getImageFileType(file, sourceDataUrl)
+                fileType: getImageFileType(file, sourceDataUrl),
+                outline: buildImageOutline(image)
             });
             selectedMeta = parsed.images[parsed.images.length - 1];
             selectedRect = {
@@ -1501,6 +1560,110 @@
             fail("Unable to read dropped image.");
         };
         reader.readAsDataURL(file);
+    }
+
+    // Gallery images may ship a precomputed `outline`: the silhouette as a list
+    // of points in the image's own pixel space. Both [{x, y}, ...] and
+    // [[x, y], ...] are accepted, and an { points: [...] } wrapper too.
+    function readImageOutline(item) {
+        var source = item && item.outline;
+        var points;
+
+        if (source && !Array.isArray(source) && Array.isArray(source.points)) {
+            source = source.points;
+        }
+
+        if (!Array.isArray(source)) {
+            return null;
+        }
+
+        points = source.map(function(point) {
+            if (Array.isArray(point)) {
+                return { x: Number(point[0]), y: Number(point[1]) };
+            }
+
+            return {
+                x: Number(point && point.x),
+                y: Number(point && point.y)
+            };
+        }).filter(function(point) {
+            return isFinite(point.x) && isFinite(point.y);
+        });
+
+        // Fewer than 3 points cannot describe a silhouette, so it is treated as
+        // missing and regenerated.
+        return points.length >= 3 ? points : null;
+    }
+
+    // Generated once per image when the gallery JSON carries no outline.
+    // getCanvasOutline() only takes canvases, so an <img> is rasterized first.
+    // Large sources are capped and the points scaled back, since the silhouette
+    // is measured on a 96px bitmap anyway.
+    function buildImageOutline(source) {
+        var width = (source && (source.naturalWidth || source.width)) || 0;
+        var height = (source && (source.naturalHeight || source.height)) || 0;
+        var canvas;
+        var context;
+        var scale;
+        var outline;
+
+        if (!width || !height) {
+            return [];
+        }
+
+        scale = Math.min(1, OUTLINE_RASTER_MAX_SIZE / Math.max(width, height));
+        canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        context = canvas.getContext("2d");
+
+        if (!context) {
+            return [];
+        }
+
+        try {
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            outline = getCanvasOutline(canvas, {
+                maxSize: 96,
+                simplifyTolerance: 2
+            });
+        } catch (error) {
+            console.warn("Could not build the image outline", error);
+            return [];
+        }
+
+        return outline.points.map(function(point) {
+            return {
+                x: Math.round((point.x / scale) * 100) / 100,
+                y: Math.round((point.y / scale) * 100) / 100
+            };
+        });
+    }
+
+    // Sprite sheet crops carry neither fileType nor dataUrl: they always come
+    // from a raster sheet, so anything that is not an SVG counts as bitmap.
+    function isVectorImageMeta(meta) {
+        var fileType = meta && meta.fileType ? String(meta.fileType) : "";
+        var dataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
+
+        if (!fileType && dataUrl) {
+            fileType = getImageFileType(null, dataUrl);
+        }
+
+        return fileType.toLowerCase() === "svg";
+    }
+
+    function createImageKindBadge(meta) {
+        var badge = document.createElement("div");
+        var isVector = isVectorImageMeta(meta);
+
+        badge.className = "images-picker-output-kind " + (isVector ?
+            "images-picker-output-kind-vector" :
+            "images-picker-output-kind-bitmap");
+        badge.title = isVector ? "Vector image" : "Bitmap image";
+        badge.setAttribute("aria-hidden", "true");
+
+        return badge;
     }
 
     function getImageFileType(file, dataUrl) {
@@ -1784,7 +1947,8 @@
                         imageElement: image,
                         name: name,
                         dataUrl: dataUrl,
-                        fileType: String(item && item.fileType || getImageFileType(null, dataUrl)).toLowerCase()
+                        fileType: String(item && item.fileType || getImageFileType(null, dataUrl)).toLowerCase(),
+                        outline: readImageOutline(item) || buildImageOutline(image)
                     };
                 })
                 .catch(function() {
@@ -1889,7 +2053,8 @@
                     width: w,
                     height: h,
                     fileType: String(meta.fileType || getImageFileType(null, originalDataUrl)).toLowerCase(),
-                    dataUrl: originalDataUrl
+                    dataUrl: originalDataUrl,
+                    outline: readImageOutline(meta) || []
                 });
                 return;
             }
@@ -1919,7 +2084,8 @@
                 width: w,
                 height: h,
                 fileType: "png",
-                dataUrl: canvas.toDataURL("image/png")
+                dataUrl: canvas.toDataURL("image/png"),
+                outline: readImageOutline(meta) || buildImageOutline(canvas)
             });
         });
 
@@ -2085,6 +2251,7 @@
 
             if (thumb) {
                 li.appendChild(canvas);
+                li.appendChild(createImageKindBadge(meta));
                 li.addEventListener("click", function() {
                     selectThumb(component, list, li, sourceImage, thumb, meta, slug);
                     notifyImageSelected(component, config, sourceImage, thumb, meta, slug);
@@ -2560,6 +2727,7 @@
     function setUseRealSize(component, config, value, skipCallback) {
         component.useRealSize = !!value;
         component.realSizeCheckbox.checked = component.useRealSize;
+        component.sizeSlider.disabled = component.useRealSize;
 
         if (!skipCallback && typeof config.onUseRealSizeChange === "function") {
             config.onUseRealSizeChange(component.useRealSize, component);
@@ -2704,6 +2872,22 @@
 
         if (!skipCallback && typeof config.onCrazyBrightnessChange === "function") {
             config.onCrazyBrightnessChange(normalizedBrightness, component);
+        }
+    }
+
+    function setOpacity(component, config, value, skipCallback) {
+        var normalizedOpacity = normalizeOpacity(value, config);
+
+        component.opacity = normalizedOpacity;
+        component.opacitySlider.value = String(normalizedOpacity);
+        component.opacityValue.textContent = normalizedOpacity + "%";
+
+        if (component.selectedImage) {
+            setSelectedImage(component, component.selectedImage);
+        }
+
+        if (!skipCallback && typeof config.onOpacityChange === "function") {
+            config.onOpacityChange(normalizedOpacity, component);
         }
     }
 
@@ -2911,8 +3095,11 @@
         // through untouched instead of rasterizing it onto a canvas: for vector sources
         // (SVG) this is what lets paintBoard.js render crisply at any brush size, since
         // baking it down to a raster here would permanently cap its resolution.
+        // Grayscale is deliberately NOT baked in here: it has to run *after* the color mode
+        // (Solid / Tint / Crazy / Crazy 2), which paintBoard.js only resolves at paint time.
+        // Baking it now would just be overwritten by the tint. Only the flips are baked.
         originalDataUrl = meta && typeof meta.dataUrl === "string" ? meta.dataUrl : "";
-        hasEffects = !!(component.flipVertical || component.flipHorizontal || component.grayscale);
+        hasEffects = !!(component.flipVertical || component.flipHorizontal);
 
         if (originalDataUrl && !hasEffects) {
             onImageSelected({
@@ -2931,6 +3118,7 @@
                 crazy: component.crazy,
                 crazy2: component.crazy2,
                 crazyBrightness: component.crazyBrightness,
+                outline: readImageOutline(meta) || [],
                 library: slug,
                 order: meta && meta.order ? meta.order : 0
             }, component);
@@ -2946,7 +3134,9 @@
         }
 
         context.clearRect(0, 0, w, h);
-        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, w, h);
+        drawSelectionWithEffects(component, context, spriteImage, rect, 0, 0, w, h, {
+            skipGrayscale: true
+        });
 
         onImageSelected({
             dataUrl: canvas.toDataURL("image/png"),
@@ -2964,12 +3154,34 @@
             crazy: component.crazy,
             crazy2: component.crazy2,
             crazyBrightness: component.crazyBrightness,
+            // The flips are baked into the canvas above, so the stored outline
+            // (taken from the unflipped image) has to be mirrored to match.
+            outline: mirrorOutline(
+                readImageOutline(meta) || buildImageOutline(canvas),
+                w,
+                h,
+                component.flipHorizontal,
+                component.flipVertical
+            ),
             library: slug,
             order: meta && meta.order ? meta.order : 0
         }, component);
     }
 
-    function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height) {
+    function mirrorOutline(points, width, height, flipHorizontal, flipVertical) {
+        if (!Array.isArray(points) || (!flipHorizontal && !flipVertical)) {
+            return points || [];
+        }
+
+        return points.map(function(point) {
+            return {
+                x: flipHorizontal ? width - point.x : point.x,
+                y: flipVertical ? height - point.y : point.y
+            };
+        });
+    }
+
+    function drawSelectionWithEffects(component, context, spriteImage, rect, x, y, width, height, options) {
         var sourceX = 0;
         var sourceY = Number(rect.top || 0);
         var sourceW = Number(rect.w || 0);
@@ -2978,10 +3190,16 @@
         var drawY = y;
         var drawW = width;
         var drawH = height;
+        var skipGrayscale = !!(options && options.skipGrayscale);
 
         context.save();
 
-        if (component.grayscale) {
+        // The preview shows the brush as it will be stamped, opacity included.
+        context.globalAlpha = normalizeOpacity(component.opacity, DEFAULTS) / 100;
+
+        // Callers that bake the brush source pass skipGrayscale: the gray pass belongs at
+        // paint time, on top of the color mode. Preview and drag asset do want it here.
+        if (component.grayscale && !skipGrayscale) {
             context.filter = "grayscale(1)";
         }
 
@@ -2999,6 +3217,26 @@
 
         context.drawImage(spriteImage, sourceX, sourceY, sourceW, sourceH, drawX, drawY, drawW, drawH);
         context.restore();
+    }
+
+    function normalizeOpacity(value, config) {
+        var numericOpacity = parseInt(value, 10);
+        var min = parseInt(config.minOpacity, 10);
+        var max = parseInt(config.maxOpacity, 10);
+
+        if (isNaN(min)) {
+            min = DEFAULTS.minOpacity;
+        }
+
+        if (isNaN(max)) {
+            max = DEFAULTS.maxOpacity;
+        }
+
+        if (isNaN(numericOpacity)) {
+            numericOpacity = DEFAULTS.opacity;
+        }
+
+        return Math.max(min, Math.min(max, numericOpacity));
     }
 
     function normalizeBrushSize(size, config) {

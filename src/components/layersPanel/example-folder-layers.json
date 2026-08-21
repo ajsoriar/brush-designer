@@ -1,0 +1,84 @@
+[
+    {
+        "id": "board-1-folder-1785862800006",
+        "layerType": "folder",
+        "parentId": null,
+        "label": "Group 1",
+        "order-from-the-bottom": 6,
+        "visible": true,
+        "blocked": false,
+        "selected": false,
+        "expanded": true,
+        "createdAt": 1785862800006
+    },
+    {
+        "id": "board-1-folder-1785862800005",
+        "layerType": "folder",
+        "parentId": "board-1-folder-1785862800006",
+        "label": "Subgroup",
+        "order-from-the-bottom": 5,
+        "visible": true,
+        "blocked": false,
+        "selected": false,
+        "expanded": true,
+        "createdAt": 1785862800005
+    },
+    {
+        "id": "board-1-layer-6",
+        "layerType": "paint",
+        "parentId": "board-1-folder-1785862800005",
+        "label": "Layer 6",
+        "order-from-the-bottom": 4,
+        "visible": true,
+        "blocked": false,
+        "selected": false,
+        "active": false,
+        "createdAt": 1785862800004
+    },
+    {
+        "id": "board-1-layer-5",
+        "layerType": "paint",
+        "parentId": "board-1-folder-1785862800006",
+        "label": "Layer 5",
+        "order-from-the-bottom": 3,
+        "visible": true,
+        "blocked": false,
+        "selected": true,
+        "active": true,
+        "createdAt": 1785862800003
+    },
+    {
+        "id": "board-1-folder-1785862800002",
+        "layerType": "folder",
+        "parentId": null,
+        "label": "Empty Group",
+        "order-from-the-bottom": 2,
+        "visible": true,
+        "blocked": false,
+        "selected": false,
+        "expanded": true,
+        "createdAt": 1785862800002
+    },
+    {
+        "id": "board-1-layer-3",
+        "label": "Layer 3",
+        "visible": true,
+        "blocked": false,
+        "order-from-the-bottom": 1,
+        "selected": false
+    },
+    {
+        "id": "board-1-layer-1",
+        "layerType": "paint",
+        "parentId": null,
+        "label": "Background",
+        "visible": true,
+        "opacity": 100,
+        "blocked": true,
+        "order-from-the-bottom": 0,
+        "active": false,
+        "selected": false,
+        "background": true,
+        "createdAt": 1785862800000
+    }
+]
